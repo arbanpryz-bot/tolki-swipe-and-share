@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Signed-in pages live under `src/routes/_authenticated/` with `ssr: false`; they read data in the browser with TanStack Query and the Supabase client. Why: the session is stored in the browser only.
+- Storage buckets are private; show files through `useMediaUrl` (signed links), and store only the storage path in tables. Why: the workspace blocks public buckets.
+- A username change goes through the `changeUsername` server function, never a direct table update. Why: the hidden sign-in address must change with it.
