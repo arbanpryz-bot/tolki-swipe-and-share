@@ -23,7 +23,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("comments")
-        .select("id, body, user_id, updated_at, profiles(username, avatar_path), comment_likes(user_id)")
+        .select("id, body, user_id, updated_at, profiles!comments_user_id_fkey(username, avatar_path), comment_likes(user_id)")
         .eq("video_id", videoId ?? "")
         .order("created_at")
         .order("id")

@@ -23,7 +23,7 @@ function HomePage() {
   const [muted, setMuted] = useState(false);
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
 
-  const { data: feed = [], isLoading } = useQuery({
+  const { data: feed = [], isLoading, isError } = useQuery({
     queryKey: ["feed", userId],
     queryFn: () => fetchFeed(userId),
   });
@@ -61,7 +61,33 @@ function HomePage() {
         ),
       );
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["feed"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["feed"] });
+      void qc.invalidateQueries({ queryKey: ["stats"] });
+    },
+  });
+
+  const follow = useMutation({
+    mutationFn: async (item: FeedItem) => {
+      if (!item.userId) return;
+      const { error } = item.following
+        ? await supabase
+            .from("follows")
+            .delete()
+            .eq("follower_id", userId)
+            .eq("following_id", item.userId)
+        : await supabase.from("follows").insert({ follower_id: userId, following_id: item.userId });
+      if (error) throw error;
+    },
+    onMutate: (item) => {
+      qc.setQueryData<FeedItem[]>(["feed", userId], (old) =>
+        old?.map((f) => (f.userId === item.userId ? { ...f, following: !item.following } : f)),
+      );
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["feed"] });
+      void qc.invalidateQueries({ queryKey: ["stats"] });
+    },
   });
 
   return (
@@ -82,11 +108,21 @@ function HomePage() {
             muted={muted}
             setMuted={setMuted}
             onLike={() => !like.isPending && like.mutate(item)}
+            onFollow={
+              item.userId && item.userId !== userId
+                ? () => !follow.isPending && follow.mutate(item)
+                : null
+            }
             onComment={() => setCommentsFor(item.id)}
           />
         ))}
         {isLoading && (
           <div className="grid h-full place-items-center text-muted-foreground">Loading…</div>
+        )}
+        {isError && (
+          <div className="grid h-full place-items-center px-8 text-center text-muted-foreground">
+            Could not load videos. Check your connection and open Home again.
+          </div>
         )}
       </div>
       <CommentsSheet videoId={commentsFor} userId={userId} onClose={() => setCommentsFor(null)} />
@@ -100,10 +136,11 @@ type CardProps = {
   muted: boolean;
   setMuted: (muted: boolean) => void;
   onLike: () => void;
+  onFollow: (() => void) | null;
   onComment: () => void;
 };
 
-function VideoCard({ item, active, muted, setMuted, onLike, onComment }: CardProps) {
+function VideoCard({ item, active, muted, setMuted, onLike, onFollow, onComment }: CardProps) {
   const video = useRef<HTMLVideoElement>(null);
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
@@ -120,8 +157,8 @@ function VideoCard({ item, active, muted, setMuted, onLike, onComment }: CardPro
       el.pause();
     } else {
       // Browsers block sound until the first tap: fall back to muted playback.
-      el.play().catch(() => {
-        if (!el.muted) setMuted(true);
+      el.play().catch((e: unknown) => {
+        if (e instanceof DOMException && e.name === "NotAllowedError" && !el.muted) setMuted(true);
       });
     }
   }, [active, paused, src, muted, setMuted]);
@@ -148,10 +185,23 @@ function VideoCard({ item, active, muted, setMuted, onLike, onComment }: CardPro
         {paused && <Play className="h-20 w-20 fill-white/70 text-white/70" />}
       </button>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
-        <p className="flex items-center gap-2 font-semibold">
+        <div className="flex items-center gap-2 font-semibold">
           <Avatar path={item.avatarPath} name={item.username} className="h-8 w-8 text-sm" />
           <span className="truncate">@{item.username}</span>
-        </p>
+          {onFollow && (
+            <button
+              type="button"
+              onClick={onFollow}
+              aria-pressed={item.following}
+              className={cn(
+                "pointer-events-auto shrink-0 rounded-full px-3 py-1 text-xs font-semibold",
+                item.following ? "border border-white/60" : "bg-primary text-primary-foreground",
+              )}
+            >
+              {item.following ? "Following" : "Follow"}
+            </button>
+          )}
+        </div>
         {item.caption && <p className="mt-2 break-words text-sm">{item.caption}</p>}
       </div>
       <div className="absolute bottom-6 right-3 flex flex-col items-center gap-5">

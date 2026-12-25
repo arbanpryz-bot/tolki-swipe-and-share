@@ -13,7 +13,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { changeUsername } from "@/lib/account.functions";
-import { fetchFeed, uploadMedia, useMediaUrl, useProfile, type FeedItem } from "@/lib/data";
+import {
+  compact,
+  fetchFeed,
+  uploadMedia,
+  useMediaUrl,
+  useProfile,
+  useProfileStats,
+  type FeedItem,
+} from "@/lib/data";
 import { normalizeUsername, usernameError } from "@/lib/username";
 
 export const Route = createFileRoute("/_authenticated/profile")({
@@ -27,6 +35,7 @@ function ProfilePage() {
   const { userId } = Route.useRouteContext();
   const qc = useQueryClient();
   const { data: profile } = useProfile(userId);
+  const { data: stats } = useProfileStats(userId);
   const { data: videos = [] } = useQuery({
     queryKey: ["feed", userId, "mine"],
     queryFn: () => fetchFeed(userId, true),
@@ -55,6 +64,15 @@ function ProfilePage() {
           {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
         </div>
       </header>
+
+      <dl className="mt-5 grid grid-cols-3 divide-x divide-border text-center">
+        {(["following", "followers", "likes"] as const).map((key) => (
+          <div key={key} className="flex flex-col-reverse">
+            <dt className="text-xs capitalize text-muted-foreground">{key}</dt>
+            <dd className="text-lg font-bold">{stats ? compact(stats[key]) : "–"}</dd>
+          </div>
+        ))}
+      </dl>
 
       <div className="mt-5 grid grid-cols-2 gap-2">
         <Button onClick={() => setDialog("edit")} className="col-span-2 h-11 font-semibold">

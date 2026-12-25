@@ -56,10 +56,11 @@ export type FeedItem = {
   likes: number;
   comments: number;
   liked: boolean;
+  following: boolean;
 };
 
 const VIDEO_COLUMNS =
-  "id, user_id, storage_path, video_url, demo_username, caption, created_at, profiles(username, avatar_path), likes(count), comments(count)";
+  "id, user_id, storage_path, video_url, demo_username, caption, created_at, profiles!videos_user_id_fkey(username, avatar_path), likes(count), comments(count)";
 
 // Real videos first (newest first), then the demo videos.
 export async function fetchFeed(userId: string, onlyMine = false): Promise<FeedItem[]> {
@@ -70,12 +71,14 @@ export async function fetchFeed(userId: string, onlyMine = false): Promise<FeedI
     .order("id")
     .limit(60);
   if (onlyMine) query = query.eq("user_id", userId);
-  const [videos, mine] = await Promise.all([
+  const [videos, mine, follows] = await Promise.all([
     query,
     supabase.from("likes").select("video_id").eq("user_id", userId),
+    supabase.from("follows").select("following_id").eq("follower_id", userId),
   ]);
   if (videos.error) throw videos.error;
   const liked = new Set((mine.data ?? []).map((l) => l.video_id));
+  const following = new Set((follows.data ?? []).map((f) => f.following_id));
   const items = videos.data.map((v) => ({
     id: v.id,
     userId: v.user_id,
@@ -87,8 +90,34 @@ export async function fetchFeed(userId: string, onlyMine = false): Promise<FeedI
     likes: v.likes[0]?.count ?? 0,
     comments: v.comments[0]?.count ?? 0,
     liked: liked.has(v.id),
+    following: !!v.user_id && following.has(v.user_id),
   }));
   return [...items.filter((i) => i.userId), ...items.filter((i) => !i.userId)];
+}
+
+// Following, followers, and likes received across the person's videos.
+export function useProfileStats(userId: string) {
+  return useQuery({
+    queryKey: ["stats", userId],
+    queryFn: async () => {
+      const count = { count: "exact", head: true } as const;
+      const [following, followers, likes] = await Promise.all([
+        supabase.from("follows").select("*", count).eq("follower_id", userId),
+        supabase.from("follows").select("*", count).eq("following_id", userId),
+        supabase
+          .from("likes")
+          .select("video_id, videos!inner(user_id)", count)
+          .eq("videos.user_id", userId),
+      ]);
+      const failed = following.error ?? followers.error ?? likes.error;
+      if (failed) throw failed;
+      return {
+        following: following.count ?? 0,
+        followers: followers.count ?? 0,
+        likes: likes.count ?? 0,
+      };
+    },
+  });
 }
 
 export const compact = (n: number) =>
