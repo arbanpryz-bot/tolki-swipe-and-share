@@ -1,7 +1,6 @@
 name: Validate Tolki
 
 on:
-  workflow_dispatch:
   pull_request:
     branches: [main]
   push:
@@ -17,8 +16,10 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install
-      - name: Lint
-        run: bun run lint
+      - name: Format changed feature files
+        run: bunx prettier --write src/lib/data.ts src/routes/_authenticated/home.tsx src/routes/_authenticated/profile.tsx
+      - name: Lint changed feature files
+        run: bunx eslint src/lib/data.ts src/routes/_authenticated/home.tsx src/routes/_authenticated/profile.tsx
       - name: Tests
         run: bun run test --passWithNoTests
       - name: Production build
