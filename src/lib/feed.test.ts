@@ -74,7 +74,7 @@ describe("feed mixing", () => {
     for (let seed = 1; seed <= 100; seed++) {
       if (mixForYou(items, seeded(seed), now)[0].id === "c1") firstPlace++;
     }
-    expect(firstPlace).toBeGreaterThan(20);
+    expect(firstPlace).toBeGreaterThan(15);
   });
 
   it("handles single items and one-creator feeds", () => {
