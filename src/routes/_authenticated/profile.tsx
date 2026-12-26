@@ -106,7 +106,12 @@ function ProfilePage() {
           className="mt-5 h-11 w-full font-semibold"
           variant={isFollowing ? "secondary" : "default"}
           disabled={follow.isPending}
-          onClick={() => follow.mutate({ userId: profileId, following: isFollowing })}
+          onClick={() =>
+            follow.mutate(
+              { userId: profileId, following: isFollowing },
+              { onSettled: () => qc.invalidateQueries({ queryKey: ["following-status", userId, profileId] }) },
+            )
+          }
         >
           {isFollowing ? "Following" : "Follow"}
         </Button>
