@@ -22,11 +22,17 @@ import {
   useProfile,
   useProfileStats,
   type FeedItem,
+  useFeedActions,
 } from "@/lib/data";
 import { normalizeUsername, usernameError } from "@/lib/username";
 import { cn } from "@/lib/utils";
 
+type ProfileSearch = { user?: string };
+
 export const Route = createFileRoute("/_authenticated/profile")({
+  validateSearch: (search: Record<string, unknown>): ProfileSearch => ({
+    ...(typeof search["user"] === "string" && search["user"] ? { user: search["user"] } : {}),
+  }),
   head: () => ({ meta: [{ title: "Profile — TOLKI" }] }),
   component: ProfilePage,
 });
@@ -35,15 +41,34 @@ type Profile = NonNullable<ReturnType<typeof useProfile>["data"]>;
 
 function ProfilePage() {
   const { userId } = Route.useRouteContext();
+  const { user: viewedUserId } = Route.useSearch();
+  const profileId = viewedUserId ?? userId;
+  const isOwnProfile = profileId === userId;
   const qc = useQueryClient();
-  const { data: profile } = useProfile(userId);
-  const { data: stats } = useProfileStats(userId);
+  const { data: profile } = useProfile(profileId);
+  const { data: stats } = useProfileStats(profileId);
   const { data: videos = [] } = useQuery({
-    queryKey: ["feed", userId, "mine"],
-    queryFn: () => fetchFeed(userId, { mine: true }),
+    queryKey: ["feed", userId, isOwnProfile ? "mine" : "creator", profileId],
+    queryFn: () => fetchFeed(userId, isOwnProfile ? { mine: true } : { creatorId: profileId }),
   });
+  const { data: followRecord } = useQuery({
+    queryKey: ["following-status", userId, profileId],
+    enabled: !isOwnProfile,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("follows")
+        .select("follower_id")
+        .eq("follower_id", userId)
+        .eq("following_id", profileId)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+  const { follow } = useFeedActions(userId);
   const { data: saved = [] } = useQuery({
     queryKey: ["feed", userId, "saved"],
+    enabled: isOwnProfile,
     queryFn: () => fetchFeed(userId, { saved: true }),
   });
   const [show, setShow] = useState<"mine" | "saved">("mine");
@@ -56,6 +81,51 @@ function ProfilePage() {
   }
 
   if (!profile) return <div className="grid h-full place-items-center text-muted-foreground">Loading…</div>;
+
+  if (!isOwnProfile) {
+    const isFollowing = !!followRecord;
+    return (
+      <div className="p-4">
+        <header className="flex items-center gap-4">
+          <Avatar path={profile.avatar_path} name={profile.display_name} className="h-24 w-24 text-4xl ring-2 ring-primary ring-offset-2 ring-offset-background" />
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
+            <p className="truncate text-muted-foreground">@{profile.username}</p>
+            {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
+          </div>
+        </header>
+        <dl className="mt-5 grid grid-cols-3 divide-x divide-border text-center">
+          {(["following", "followers", "likes"] as const).map((key) => (
+            <div key={key} className="flex flex-col-reverse">
+              <dt className="text-xs capitalize text-muted-foreground">{key}</dt>
+              <dd className="text-lg font-bold">{stats ? compact(stats[key]) : "–"}</dd>
+            </div>
+          ))}
+        </dl>
+        <Button
+          className="mt-5 h-11 w-full font-semibold"
+          variant={isFollowing ? "secondary" : "default"}
+          disabled={follow.isPending}
+          onClick={() =>
+            follow.mutate(
+              { userId: profileId, following: isFollowing },
+              { onSettled: () => qc.invalidateQueries({ queryKey: ["following-status", userId, profileId] }) },
+            )
+          }
+        >
+          {isFollowing ? "Following" : "Follow"}
+        </Button>
+        <h2 className="mt-6 border-b border-border pb-2 text-center text-sm font-semibold">Videos · {videos.length}</h2>
+        {videos.length === 0 ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">No videos yet.</p>
+        ) : (
+          <ul className="mt-2 grid grid-cols-3 gap-1">
+            {videos.map((v) => <li key={v.id}><VideoThumb item={v} /></li>)}
+          </ul>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="p-4">

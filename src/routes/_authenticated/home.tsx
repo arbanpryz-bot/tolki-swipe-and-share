@@ -47,7 +47,15 @@ function HomePage() {
 
   const list = useQuery({
     queryKey: ["feed", userId, following ? "following" : "all"],
-    queryFn: () => fetchFeed(userId, { following }),
+    queryFn: async () => {
+      const items = await fetchFeed(userId, { following });
+      try {
+        const seen = new Set<string>(JSON.parse(sessionStorage.getItem(`tolki:seen:${userId}`) ?? "[]"));
+        return items.filter((item) => !seen.has(item.id) || item.id === activeId);
+      } catch {
+        return items;
+      }
+    },
   });
   const opened = useQuery({
     queryKey: ["feed", userId, "one", openId],
@@ -59,6 +67,18 @@ function HomePage() {
   const feed = isLoading
     ? []
     : [...first, ...(list.data ?? []).filter((f) => f.id !== first[0]?.id)];
+
+  useEffect(() => {
+    if (!activeId) return;
+    try {
+      const key = `tolki:seen:${userId}`;
+      const seen = new Set<string>(JSON.parse(sessionStorage.getItem(key) ?? "[]"));
+      seen.add(activeId);
+      sessionStorage.setItem(key, JSON.stringify([...seen]));
+    } catch {
+      // Browsers with blocked session storage still get a unique, non-repeating feed list.
+    }
+  }, [activeId, userId]);
 
   const view = `${tab ?? "all"}:${openId ?? ""}`;
   const ids = feed.map((f) => f.id).join(",");
@@ -190,6 +210,8 @@ function VideoCard({
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
   const [paused, setPaused] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
   const [hearts, setHearts] = useState<TapHeart[]>([]);
   const tapTimer = useRef<number | null>(null);
   const counted = useRef(false);
@@ -200,6 +222,7 @@ function VideoCard({
     if (!active) {
       el.pause();
       el.currentTime = 0;
+      setCurrentTime(0);
       setPaused(false);
     } else if (paused) {
       el.pause();
@@ -266,6 +289,9 @@ function VideoCard({
         playsInline
         muted={muted}
         preload={active ? "auto" : "none"}
+        onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
+        onDurationChange={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         className="h-full w-full object-cover"
       />
       <button
@@ -276,6 +302,28 @@ function VideoCard({
       >
         {paused && <Play className="h-20 w-20 fill-white/70 text-white/70" />}
       </button>
+      <div className="absolute inset-x-4 bottom-1 z-20 pr-16 text-white drop-shadow-[0_1px_2px_black]">
+        <div className="mb-1 flex justify-between text-[11px] font-medium tabular-nums">
+          <span>{formatVideoTime(currentTime)}</span>
+          <span>{formatVideoTime(duration)}</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={duration || 0}
+          step={0.1}
+          value={Math.min(currentTime, duration || 0)}
+          aria-label="Seek video"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => {
+            const next = Number(e.currentTarget.value);
+            if (video.current) video.current.currentTime = next;
+            setCurrentTime(next);
+          }}
+          className="h-1.5 w-full cursor-pointer accent-white"
+        />
+      </div>
       {hearts.map((h) => (
         <Heart
           key={h.key}
@@ -286,16 +334,24 @@ function VideoCard({
         />
       ))}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
-        <p className="truncate font-semibold">@{item.username}</p>
+        {item.userId ? (
+          <Link to="/profile" search={{ user: item.userId }} className="pointer-events-auto inline-block truncate font-semibold">
+            @{item.username}
+          </Link>
+        ) : (
+          <p className="truncate font-semibold">@{item.username}</p>
+        )}
         {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
       </div>
       <div className="absolute bottom-5 right-2 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
         <div className="relative mb-2">
-          <Avatar
-            path={item.avatarPath}
-            name={item.username}
-            className="h-12 w-12 border-2 border-white text-lg"
-          />
+          {item.userId ? (
+            <Link to="/profile" search={{ user: item.userId }} aria-label={`View @${item.username}'s profile`}>
+              <Avatar path={item.avatarPath} name={item.username} className="h-12 w-12 border-2 border-white text-lg" />
+            </Link>
+          ) : (
+            <Avatar path={item.avatarPath} name={item.username} className="h-12 w-12 border-2 border-white text-lg" />
+          )}
           {onFollow && (
             <button
               type="button"
@@ -356,4 +412,10 @@ function VideoCard({
       </div>
     </section>
   );
+}
+
+function formatVideoTime(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
