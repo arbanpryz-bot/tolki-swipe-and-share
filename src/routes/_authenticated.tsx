@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
-import { Home, Plus, User } from "lucide-react";
+import { Compass, Home, Inbox, Plus, User } from "lucide-react";
 import { useEffect } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -31,15 +31,23 @@ function AppLayout() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Outlet />
       </div>
-      <nav className="grid h-14 shrink-0 grid-cols-3 border-t border-border bg-background">
+      <nav className="grid h-14 shrink-0 grid-cols-5 border-t border-border bg-background">
         <Link to="/home" className={tab} activeProps={{ className: "text-foreground" }}>
           <Home className="h-6 w-6" />
           Home
         </Link>
-        <Link to="/post" className="flex items-center justify-center" aria-label="Post">
-          <span className="grid h-9 w-14 place-items-center rounded-xl bg-primary text-primary-foreground shadow-glow">
+        <Link to="/discover" className={tab} activeProps={{ className: "text-foreground" }}>
+          <Compass className="h-6 w-6" />
+          Discover
+        </Link>
+        <Link to="/post" className="flex items-center justify-center" aria-label="Create">
+          <span className="grid h-9 w-12 place-items-center rounded-xl bg-primary text-primary-foreground shadow-glow">
             <Plus className="h-6 w-6" strokeWidth={3} />
           </span>
+        </Link>
+        <Link to="/inbox" className={tab} activeProps={{ className: "text-foreground" }}>
+          <Inbox className="h-6 w-6" />
+          Inbox
         </Link>
         <Link to="/profile" className={tab} activeProps={{ className: "text-primary" }}>
           <User className="h-6 w-6" />

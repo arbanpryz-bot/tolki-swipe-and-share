@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 
@@ -53,32 +53,52 @@ export type FeedItem = {
   username: string;
   avatarPath: string | null;
   caption: string;
+  views: number;
   likes: number;
   comments: number;
+  saves: number;
   liked: boolean;
+  saved: boolean;
   following: boolean;
 };
 
-const VIDEO_COLUMNS =
-  "id, user_id, storage_path, video_url, demo_username, caption, created_at, profiles!videos_user_id_fkey(username, avatar_path), likes(count), comments(count)";
+export type FeedFilter = {
+  mine?: boolean;
+  following?: boolean;
+  saved?: boolean;
+  trending?: boolean;
+  id?: string;
+  search?: string;
+};
 
-// Real videos first (newest first), then the demo videos.
-export async function fetchFeed(userId: string, onlyMine = false): Promise<FeedItem[]> {
-  let query = supabase
-    .from("videos")
-    .select(VIDEO_COLUMNS)
-    .order("created_at", { ascending: false })
-    .order("id")
-    .limit(60);
-  if (onlyMine) query = query.eq("user_id", userId);
-  const [videos, mine, follows] = await Promise.all([
-    query,
+const VIDEO_COLUMNS =
+  "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, avatar_path), likes(count), comments(count), saves(count)";
+
+// Real videos first (newest first), then the demo videos. Trending sorts by views instead.
+export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promise<FeedItem[]> {
+  const [mine, follows, saves] = await Promise.all([
     supabase.from("likes").select("video_id").eq("user_id", userId),
     supabase.from("follows").select("following_id").eq("follower_id", userId),
+    supabase.from("saves").select("video_id").eq("user_id", userId),
   ]);
-  if (videos.error) throw videos.error;
+  const failed = mine.error ?? follows.error ?? saves.error;
+  if (failed) throw failed;
   const liked = new Set((mine.data ?? []).map((l) => l.video_id));
   const following = new Set((follows.data ?? []).map((f) => f.following_id));
+  const saved = new Set((saves.data ?? []).map((s) => s.video_id));
+  if (filter.following && following.size === 0) return [];
+  if (filter.saved && saved.size === 0) return [];
+
+  let query = supabase.from("videos").select(VIDEO_COLUMNS);
+  if (filter.mine) query = query.eq("user_id", userId);
+  if (filter.following) query = query.in("user_id", [...following]);
+  if (filter.saved) query = query.in("id", [...saved]);
+  if (filter.id) query = query.eq("id", filter.id);
+  if (filter.search) query = query.ilike("caption", `%${filter.search.replace(/[\\%_]/g, "\\$&")}%`);
+  if (filter.trending) query = query.order("views", { ascending: false });
+  const videos = await query.order("created_at", { ascending: false }).order("id").limit(60);
+  if (videos.error) throw videos.error;
+
   const items = videos.data.map((v) => ({
     id: v.id,
     userId: v.user_id,
@@ -87,12 +107,193 @@ export async function fetchFeed(userId: string, onlyMine = false): Promise<FeedI
     username: v.profiles?.username ?? v.demo_username ?? "tolki",
     avatarPath: v.profiles?.avatar_path ?? null,
     caption: v.caption,
+    views: v.views,
     likes: v.likes[0]?.count ?? 0,
     comments: v.comments[0]?.count ?? 0,
+    saves: v.saves[0]?.count ?? 0,
     liked: liked.has(v.id),
+    saved: saved.has(v.id),
     following: !!v.user_id && following.has(v.user_id),
   }));
+  if (filter.trending) return items;
   return [...items.filter((i) => i.userId), ...items.filter((i) => !i.userId)];
+}
+
+// Like, save and follow: the screen changes at once, then the saved result is read back.
+export function useFeedActions(userId: string) {
+  const qc = useQueryClient();
+  const patch = (match: (f: FeedItem) => boolean, change: (f: FeedItem) => FeedItem) => {
+    qc.setQueriesData<FeedItem[]>({ queryKey: ["feed"] }, (old) =>
+      old?.map((f) => (match(f) ? change(f) : f)),
+    );
+  };
+  const refresh = () => {
+    for (const key of ["feed", "stats", "following"]) void qc.invalidateQueries({ queryKey: [key] });
+  };
+
+  const like = useMutation({
+    mutationFn: async (item: FeedItem) => {
+      const { error } = item.liked
+        ? await supabase.from("likes").delete().eq("video_id", item.id).eq("user_id", userId)
+        : await supabase.from("likes").insert({ video_id: item.id, user_id: userId });
+      if (error) throw error;
+    },
+    onMutate: (item) => {
+      patch(
+        (f) => f.id === item.id,
+        (f) => ({ ...f, liked: !item.liked, likes: f.likes + (item.liked ? -1 : 1) }),
+      );
+    },
+    onSettled: refresh,
+  });
+
+  const save = useMutation({
+    mutationFn: async (item: FeedItem) => {
+      const { error } = item.saved
+        ? await supabase.from("saves").delete().eq("video_id", item.id).eq("user_id", userId)
+        : await supabase.from("saves").insert({ video_id: item.id, user_id: userId });
+      if (error) throw error;
+    },
+    onMutate: (item) => {
+      patch(
+        (f) => f.id === item.id,
+        (f) => ({ ...f, saved: !item.saved, saves: f.saves + (item.saved ? -1 : 1) }),
+      );
+    },
+    onSettled: refresh,
+  });
+
+  const follow = useMutation({
+    mutationFn: async (person: { userId: string; following: boolean }) => {
+      const { error } = person.following
+        ? await supabase
+            .from("follows")
+            .delete()
+            .eq("follower_id", userId)
+            .eq("following_id", person.userId)
+        : await supabase
+            .from("follows")
+            .insert({ follower_id: userId, following_id: person.userId });
+      if (error) throw error;
+    },
+    onMutate: (person) => {
+      patch(
+        (f) => f.userId === person.userId,
+        (f) => ({ ...f, following: !person.following }),
+      );
+      qc.setQueryData<string[]>(["following", userId], (old) =>
+        person.following
+          ? old?.filter((id) => id !== person.userId)
+          : old && [...old, person.userId],
+      );
+    },
+    onSettled: refresh,
+  });
+
+  return { like, save, follow };
+}
+
+// The ids of the people this person follows.
+export function useFollowing(userId: string) {
+  return useQuery({
+    queryKey: ["following", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("follows")
+        .select("following_id")
+        .eq("follower_id", userId);
+      if (error) throw error;
+      return data.map((f) => f.following_id);
+    },
+  });
+}
+
+// People whose name or username contains the text; everyone (first 30) when it is empty.
+export async function searchPeople(text: string) {
+  const term = text.replace(/[^\p{L}\p{N} .-]/gu, "").trim();
+  let query = supabase.from("profiles").select("id, username, display_name, avatar_path");
+  if (term) query = query.or(`username.ilike."%${term}%",display_name.ilike."%${term}%"`);
+  const { data, error } = await query.order("username").limit(30);
+  if (error) throw error;
+  return data;
+}
+
+export type InboxItem = {
+  key: string;
+  username: string;
+  avatarPath: string | null;
+  text: string;
+  at: string;
+  videoId: string | null;
+};
+
+// Activity from other people: new followers, and likes and comments on this person's videos.
+export async function fetchInbox(userId: string): Promise<InboxItem[]> {
+  const newest = { ascending: false } as const;
+  const [follows, likes, comments] = await Promise.all([
+    supabase
+      .from("follows")
+      .select("created_at, follower_id, profiles!follows_follower_id_fkey(username, avatar_path)")
+      .eq("following_id", userId)
+      .order("created_at", newest)
+      .limit(30),
+    supabase
+      .from("likes")
+      .select(
+        "created_at, video_id, user_id, profiles!likes_user_id_fkey(username, avatar_path), videos!inner(user_id)",
+      )
+      .eq("videos.user_id", userId)
+      .neq("user_id", userId)
+      .order("created_at", newest)
+      .limit(30),
+    supabase
+      .from("comments")
+      .select(
+        "id, created_at, video_id, body, profiles!comments_user_id_fkey(username, avatar_path), videos!inner(user_id)",
+      )
+      .eq("videos.user_id", userId)
+      .neq("user_id", userId)
+      .order("created_at", newest)
+      .limit(30),
+  ]);
+  const failed = follows.error ?? likes.error ?? comments.error;
+  if (failed) throw failed;
+  const items: InboxItem[] = [
+    ...(follows.data ?? []).map((f) => ({
+      key: `follow-${f.follower_id}`,
+      username: f.profiles.username,
+      avatarPath: f.profiles.avatar_path,
+      text: "started following you",
+      at: f.created_at,
+      videoId: null,
+    })),
+    ...(likes.data ?? []).map((l) => ({
+      key: `like-${l.video_id}-${l.user_id}`,
+      username: l.profiles.username,
+      avatarPath: l.profiles.avatar_path,
+      text: "liked your video",
+      at: l.created_at,
+      videoId: l.video_id,
+    })),
+    ...(comments.data ?? []).map((c) => ({
+      key: `comment-${c.id}`,
+      username: c.profiles.username,
+      avatarPath: c.profiles.avatar_path,
+      text: `commented: ${c.body}`,
+      at: c.created_at,
+      videoId: c.video_id,
+    })),
+  ];
+  return items.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+export function timeAgo(iso: string) {
+  const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (seconds < 60) return "now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)}d`;
+  return `${Math.floor(seconds / 604800)}w`;
 }
 
 // Following, followers, and likes received across the person's videos.

@@ -1,33 +1,66 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { Heart, MessageCircle, Play, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import {
+  Bookmark,
+  Check,
+  Heart,
+  MessageCircle,
+  Play,
+  Plus,
+  Search,
+  Share2,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
 import { CommentsSheet } from "@/components/CommentsSheet";
 import { Logo } from "@/components/Logo";
 import { supabase } from "@/integrations/supabase/client";
-import { compact, fetchFeed, useMediaUrl, type FeedItem } from "@/lib/data";
+import { compact, fetchFeed, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
+type HomeSearch = { tab?: "following"; v?: string };
+
 export const Route = createFileRoute("/_authenticated/home")({
+  validateSearch: (search: Record<string, unknown>): HomeSearch => ({
+    ...(search["tab"] === "following" ? { tab: "following" as const } : {}),
+    ...(typeof search["v"] === "string" && search["v"] ? { v: search["v"] } : {}),
+  }),
   head: () => ({ meta: [{ title: "Home — TOLKI" }] }),
   component: HomePage,
 });
 
 function HomePage() {
   const { userId } = Route.useRouteContext();
-  const qc = useQueryClient();
+  const { tab, v } = Route.useSearch();
+  const following = tab === "following";
+  // A video opened from Discover, Search or Inbox plays first in For You.
+  const openId = following ? undefined : v;
   const scroller = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  const { like, save, follow } = useFeedActions(userId);
 
-  const { data: feed = [], isLoading, isError } = useQuery({
-    queryKey: ["feed", userId],
-    queryFn: () => fetchFeed(userId),
+  const list = useQuery({
+    queryKey: ["feed", userId, following ? "following" : "all"],
+    queryFn: () => fetchFeed(userId, { following }),
   });
+  const opened = useQuery({
+    queryKey: ["feed", userId, "one", openId],
+    enabled: !!openId,
+    queryFn: () => fetchFeed(userId, openId ? { id: openId } : {}),
+  });
+  const isLoading = list.isLoading || opened.isLoading;
+  const first = openId ? (opened.data ?? []) : [];
+  const feed = isLoading
+    ? []
+    : [...first, ...(list.data ?? []).filter((f) => f.id !== first[0]?.id)];
 
+  const view = `${tab ?? "all"}:${openId ?? ""}`;
   const ids = feed.map((f) => f.id).join(",");
   useEffect(() => {
     const root = scroller.current;
@@ -43,60 +76,46 @@ function HomePage() {
     );
     for (const el of root.children) observer.observe(el);
     return () => observer.disconnect();
-  }, [ids]);
+  }, [ids, view]);
 
-  const like = useMutation({
-    mutationFn: async (item: FeedItem) => {
-      const { error } = item.liked
-        ? await supabase.from("likes").delete().eq("video_id", item.id).eq("user_id", userId)
-        : await supabase.from("likes").insert({ video_id: item.id, user_id: userId });
-      if (error) throw error;
-    },
-    onMutate: (item) => {
-      qc.setQueryData<FeedItem[]>(["feed", userId], (old) =>
-        old?.map((f) =>
-          f.id === item.id
-            ? { ...f, liked: !item.liked, likes: f.likes + (item.liked ? -1 : 1) }
-            : f,
-        ),
-      );
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ["feed"] });
-      void qc.invalidateQueries({ queryKey: ["stats"] });
-    },
-  });
-
-  const follow = useMutation({
-    mutationFn: async (item: FeedItem) => {
-      if (!item.userId) return;
-      const { error } = item.following
-        ? await supabase
-            .from("follows")
-            .delete()
-            .eq("follower_id", userId)
-            .eq("following_id", item.userId)
-        : await supabase.from("follows").insert({ follower_id: userId, following_id: item.userId });
-      if (error) throw error;
-    },
-    onMutate: (item) => {
-      qc.setQueryData<FeedItem[]>(["feed", userId], (old) =>
-        old?.map((f) => (f.userId === item.userId ? { ...f, following: !item.following } : f)),
-      );
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ["feed"] });
-      void qc.invalidateQueries({ queryKey: ["stats"] });
-    },
-  });
+  const tabClass = (selected: boolean) =>
+    cn(
+      "border-b-2 pb-1 text-base drop-shadow-[0_1px_2px_black]",
+      selected ? "border-white font-bold text-white" : "border-transparent font-semibold text-white/60",
+    );
 
   return (
     <div className="relative h-full bg-black">
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-1.5 bg-linear-to-b from-black/70 to-transparent p-4">
-        <Logo className="h-6 w-6 text-primary" />
-        <span className="text-lg font-bold tracking-[0.18em]">TOLKI</span>
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center bg-linear-to-b from-black/70 to-transparent px-3 py-3">
+        <Logo className="h-7 w-7 text-primary" />
+        <div className="pointer-events-auto flex justify-center gap-5">
+          <Link
+            to="/home"
+            search={{ tab: "following" }}
+            aria-current={following ? "page" : undefined}
+            className={tabClass(following)}
+          >
+            Following
+          </Link>
+          <Link
+            to="/home"
+            search={{}}
+            aria-current={following ? undefined : "page"}
+            className={tabClass(!following)}
+          >
+            For You
+          </Link>
+        </div>
+        <Link
+          to="/search"
+          aria-label="Search"
+          className="pointer-events-auto grid h-10 w-10 place-items-center drop-shadow-[0_1px_2px_black]"
+        >
+          <Search className="h-6 w-6" />
+        </Link>
       </div>
       <div
+        key={view}
         ref={scroller}
         className="h-full snap-y snap-mandatory overflow-y-scroll [scrollbar-width:none]"
       >
@@ -108,9 +127,12 @@ function HomePage() {
             muted={muted}
             setMuted={setMuted}
             onLike={() => !like.isPending && like.mutate(item)}
+            onSave={() => !save.isPending && save.mutate(item)}
             onFollow={
               item.userId && item.userId !== userId
-                ? () => !follow.isPending && follow.mutate(item)
+                ? () =>
+                    !follow.isPending &&
+                    follow.mutate({ userId: item.userId ?? "", following: item.following })
                 : null
             }
             onComment={() => setCommentsFor(item.id)}
@@ -119,9 +141,20 @@ function HomePage() {
         {isLoading && (
           <div className="grid h-full place-items-center text-muted-foreground">Loading…</div>
         )}
-        {isError && (
+        {(list.isError || opened.isError) && (
           <div className="grid h-full place-items-center px-8 text-center text-muted-foreground">
             Could not load videos. Check your connection and open Home again.
+          </div>
+        )}
+        {following && list.isSuccess && feed.length === 0 && (
+          <div className="grid h-full place-items-center px-8 text-center text-muted-foreground">
+            <p>
+              No videos from people you follow yet. Tap the + under a profile picture in{" "}
+              <Link to="/home" search={{}} className="font-semibold text-primary">
+                For You
+              </Link>{" "}
+              to follow someone.
+            </p>
           </div>
         )}
       </div>
@@ -136,15 +169,30 @@ type CardProps = {
   muted: boolean;
   setMuted: (muted: boolean) => void;
   onLike: () => void;
+  onSave: () => void;
   onFollow: (() => void) | null;
   onComment: () => void;
 };
 
-function VideoCard({ item, active, muted, setMuted, onLike, onFollow, onComment }: CardProps) {
+type TapHeart = { key: number; x: number; y: number };
+
+function VideoCard({
+  item,
+  active,
+  muted,
+  setMuted,
+  onLike,
+  onSave,
+  onFollow,
+  onComment,
+}: CardProps) {
   const video = useRef<HTMLVideoElement>(null);
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
   const [paused, setPaused] = useState(false);
+  const [hearts, setHearts] = useState<TapHeart[]>([]);
+  const tapTimer = useRef<number | null>(null);
+  const counted = useRef(false);
 
   useEffect(() => {
     const el = video.current;
@@ -163,7 +211,51 @@ function VideoCard({ item, active, muted, setMuted, onLike, onFollow, onComment 
     }
   }, [active, paused, src, muted, setMuted]);
 
-  const action = "flex flex-col items-center gap-1 text-xs font-semibold drop-shadow";
+  // One view each time the video comes on screen and plays.
+  useEffect(() => {
+    if (!active) {
+      counted.current = false;
+      return;
+    }
+    if (counted.current || !src) return;
+    counted.current = true;
+    void supabase.rpc("increment_video_views", { p_video_id: item.id }).then(() => undefined);
+  }, [active, src, item.id]);
+
+  // One tap pauses or plays; two quick taps like the video and never unlike it.
+  function tap(e: MouseEvent<HTMLButtonElement>) {
+    if (tapTimer.current === null) {
+      tapTimer.current = window.setTimeout(() => {
+        tapTimer.current = null;
+        setPaused((p) => !p);
+      }, 250);
+      return;
+    }
+    window.clearTimeout(tapTimer.current);
+    tapTimer.current = null;
+    const box = e.currentTarget.getBoundingClientRect();
+    setHearts((h) => [...h, { key: Date.now(), x: e.clientX - box.left, y: e.clientY - box.top }]);
+    if (!item.liked) onLike();
+  }
+
+  async function share() {
+    const url = `${window.location.origin}/home?v=${item.id}`;
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: "TOLKI", text: item.caption || `@${item.username}`, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast.success("Link copied");
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) {
+        toast.error("Could not share this video");
+      }
+    }
+  }
+
+  const action = "flex flex-col items-center gap-1 text-xs font-semibold";
+  const icon = "h-9 w-9";
 
   return (
     <section data-id={item.id} className="relative h-full snap-start snap-always overflow-hidden">
@@ -179,45 +271,85 @@ function VideoCard({ item, active, muted, setMuted, onLike, onFollow, onComment 
       <button
         type="button"
         aria-label={paused ? "Play video" : "Pause video"}
-        onClick={() => setPaused((p) => !p)}
+        onClick={tap}
         className="absolute inset-0 grid place-items-center"
       >
         {paused && <Play className="h-20 w-20 fill-white/70 text-white/70" />}
       </button>
+      {hearts.map((h) => (
+        <Heart
+          key={h.key}
+          data-testid="tap-heart"
+          onAnimationEnd={() => setHearts((all) => all.filter((x) => x.key !== h.key))}
+          style={{ left: h.x, top: h.y }}
+          className="pointer-events-none absolute -ml-14 -mt-14 h-28 w-28 animate-heart-pop fill-primary text-primary drop-shadow-lg"
+        />
+      ))}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
-        <div className="flex items-center gap-2 font-semibold">
-          <Avatar path={item.avatarPath} name={item.username} className="h-8 w-8 text-sm" />
-          <span className="truncate">@{item.username}</span>
+        <p className="truncate font-semibold">@{item.username}</p>
+        {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
+      </div>
+      <div className="absolute bottom-5 right-2 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
+        <div className="relative mb-2">
+          <Avatar
+            path={item.avatarPath}
+            name={item.username}
+            className="h-12 w-12 border-2 border-white text-lg"
+          />
           {onFollow && (
             <button
               type="button"
               onClick={onFollow}
               aria-pressed={item.following}
+              aria-label={`${item.following ? "Unfollow" : "Follow"} @${item.username}`}
               className={cn(
-                "pointer-events-auto shrink-0 rounded-full px-3 py-1 text-xs font-semibold",
-                item.following ? "border border-white/60" : "bg-primary text-primary-foreground",
+                "absolute -bottom-3 left-1/2 grid h-6 w-6 -translate-x-1/2 place-items-center rounded-full",
+                item.following ? "bg-white text-primary" : "bg-primary text-primary-foreground",
               )}
             >
-              {item.following ? "Following" : "Follow"}
+              {item.following ? (
+                <Check className="h-4 w-4" strokeWidth={3} />
+              ) : (
+                <Plus className="h-4 w-4" strokeWidth={3} />
+              )}
             </button>
           )}
         </div>
-        {item.caption && <p className="mt-2 break-words text-sm">{item.caption}</p>}
-      </div>
-      <div className="absolute bottom-6 right-3 flex flex-col items-center gap-5">
-        <button type="button" onClick={onLike} aria-pressed={item.liked} className={action}>
-          <Heart className={cn("h-9 w-9", item.liked ? "fill-primary text-primary" : "fill-white")} />
-          <span aria-label={`${item.likes} likes`}>{compact(item.likes)}</span>
+        <button
+          type="button"
+          onClick={onLike}
+          aria-pressed={item.liked}
+          aria-label="Like"
+          className={action}
+        >
+          <Heart className={cn(icon, item.liked ? "fill-primary text-primary" : "fill-white")} />
+          <span data-testid="like-count">{compact(item.likes)}</span>
         </button>
-        <button type="button" onClick={onComment} className={action}>
-          <MessageCircle className="h-9 w-9 fill-white" />
-          <span aria-label={`${item.comments} comments`}>{compact(item.comments)}</span>
+        <button type="button" onClick={onComment} aria-label="Comments" className={action}>
+          <MessageCircle className={cn(icon, "fill-white")} />
+          <span data-testid="comment-count">{compact(item.comments)}</span>
+        </button>
+        <button
+          type="button"
+          onClick={onSave}
+          aria-pressed={item.saved}
+          aria-label="Save"
+          className={action}
+        >
+          <Bookmark
+            className={cn(icon, item.saved ? "fill-yellow-400 text-yellow-400" : "fill-white")}
+          />
+          <span data-testid="save-count">{compact(item.saves)}</span>
+        </button>
+        <button type="button" onClick={share} aria-label="Share" className={action}>
+          <Share2 className={cn(icon, "fill-white")} />
+          Share
         </button>
         <button
           type="button"
           onClick={() => setMuted(!muted)}
           aria-label={muted ? "Unmute" : "Mute"}
-          className="grid h-10 w-10 place-items-center rounded-full bg-black/50"
+          className="grid h-9 w-9 place-items-center rounded-full bg-black/50"
         >
           {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
         </button>

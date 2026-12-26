@@ -187,6 +187,40 @@ export type Database = {
         }
         Relationships: []
       }
+      saves: {
+        Row: {
+          created_at: string
+          user_id: string
+          video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          user_id: string
+          video_id: string
+        }
+        Update: {
+          created_at?: string
+          user_id?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saves_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saves_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       videos: {
         Row: {
           caption: string
@@ -196,6 +230,7 @@ export type Database = {
           storage_path: string | null
           user_id: string | null
           video_url: string | null
+          views: number
         }
         ComputedFields: never
         Insert: {
@@ -206,6 +241,7 @@ export type Database = {
           storage_path?: string | null
           user_id?: string | null
           video_url?: string | null
+          views?: number
         }
         Update: {
           caption?: string
@@ -215,6 +251,7 @@ export type Database = {
           storage_path?: string | null
           user_id?: string | null
           video_url?: string | null
+          views?: number
         }
         Relationships: [
           {
@@ -231,7 +268,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      increment_video_views: {
+        Args: { p_video_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

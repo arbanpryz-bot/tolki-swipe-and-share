@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
+import { VideoThumb } from "@/components/VideoThumb";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ import {
   type FeedItem,
 } from "@/lib/data";
 import { normalizeUsername, usernameError } from "@/lib/username";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/profile")({
   head: () => ({ meta: [{ title: "Profile — TOLKI" }] }),
@@ -38,8 +40,13 @@ function ProfilePage() {
   const { data: stats } = useProfileStats(userId);
   const { data: videos = [] } = useQuery({
     queryKey: ["feed", userId, "mine"],
-    queryFn: () => fetchFeed(userId, true),
+    queryFn: () => fetchFeed(userId, { mine: true }),
   });
+  const { data: saved = [] } = useQuery({
+    queryKey: ["feed", userId, "saved"],
+    queryFn: () => fetchFeed(userId, { saved: true }),
+  });
+  const [show, setShow] = useState<"mine" | "saved">("mine");
   const [dialog, setDialog] = useState<"edit" | "password" | null>(null);
   const [openVideo, setOpenVideo] = useState<FeedItem | null>(null);
 
@@ -86,10 +93,37 @@ function ProfilePage() {
         </Button>
       </div>
 
-      <h2 className="mt-6 border-b-2 border-primary pb-2 text-sm font-semibold">
-        My videos · {videos.length}
-      </h2>
-      {videos.length === 0 ? (
+      <div className="mt-6 grid grid-cols-2 text-sm font-semibold">
+        {(["mine", "saved"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={show === key}
+            onClick={() => setShow(key)}
+            className={cn(
+              "border-b-2 pb-2",
+              show === key ? "border-primary" : "border-transparent text-muted-foreground",
+            )}
+          >
+            {key === "mine" ? `My videos · ${videos.length}` : `Saved · ${saved.length}`}
+          </button>
+        ))}
+      </div>
+      {show === "saved" ? (
+        saved.length === 0 ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">
+            Videos you save with the bookmark button show here.
+          </p>
+        ) : (
+          <ul className="mt-2 grid grid-cols-3 gap-1">
+            {saved.map((v) => (
+              <li key={v.id}>
+                <VideoThumb item={v} />
+              </li>
+            ))}
+          </ul>
+        )
+      ) : videos.length === 0 ? (
         <p className="py-12 text-center text-sm text-muted-foreground">
           No videos yet.{" "}
           <Link to="/post" className="font-semibold text-primary">
@@ -110,22 +144,6 @@ function ProfilePage() {
       {dialog === "password" && <ChangePassword onClose={() => setDialog(null)} />}
       {openVideo && <VideoEditor item={openVideo} onClose={() => setOpenVideo(null)} />}
     </div>
-  );
-}
-
-function VideoThumb({ item, onOpen }: { item: FeedItem; onOpen: () => void }) {
-  const url = useMediaUrl("videos", item.storagePath);
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={`Open video: ${item.caption || "no caption"}`}
-      className="block aspect-[9/14] w-full overflow-hidden rounded-md bg-card"
-    >
-      {url && (
-        <video src={`${url}#t=0.1`} preload="metadata" muted playsInline className="h-full w-full object-cover" />
-      )}
-    </button>
   );
 }
 

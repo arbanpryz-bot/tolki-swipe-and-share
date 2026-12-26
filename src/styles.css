@@ -113,3 +113,26 @@
     overscroll-behavior: none;
   }
 }
+
+@keyframes heart-pop {
+  0% {
+    scale: 0.2;
+    opacity: 0;
+  }
+  20% {
+    scale: 1.25;
+    opacity: 1;
+  }
+  45% {
+    scale: 1;
+    opacity: 1;
+  }
+  100% {
+    scale: 1.5;
+    opacity: 0;
+  }
+}
+
+@utility animate-heart-pop {
+  animation: heart-pop 0.9s ease-out forwards;
+}
