@@ -69,6 +69,7 @@ export type FeedFilter = {
   trending?: boolean;
   id?: string;
   search?: string;
+  creatorId?: string;
 };
 
 const VIDEO_COLUMNS =
@@ -91,12 +92,13 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
 
   let query = supabase.from("videos").select(VIDEO_COLUMNS);
   if (filter.mine) query = query.eq("user_id", userId);
+  if (filter.creatorId) query = query.eq("user_id", filter.creatorId);
   if (filter.following) query = query.in("user_id", [...following]);
   if (filter.saved) query = query.in("id", [...saved]);
   if (filter.id) query = query.eq("id", filter.id);
   if (filter.search) query = query.ilike("caption", `%${filter.search.replace(/[\\%_]/g, "\\$&")}%`);
   if (filter.trending) query = query.order("views", { ascending: false });
-  const videos = await query.order("created_at", { ascending: false }).order("id").limit(60);
+  const videos = await query.order("created_at", { ascending: false }).order("id").limit(200);
   if (videos.error) throw videos.error;
 
   const items = videos.data.map((v) => ({
@@ -115,8 +117,26 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     saved: saved.has(v.id),
     following: !!v.user_id && following.has(v.user_id),
   }));
-  if (filter.trending) return items;
-  return [...items.filter((i) => i.userId), ...items.filter((i) => !i.userId)];
+  if (filter.trending || filter.following || filter.mine || filter.saved || filter.id || filter.search || filter.creatorId) {
+    return items;
+  }
+
+  // Weighted random ordering for For You: newer and engaging videos are more likely,
+  // while every fetched video (including older uploads) remains eligible.
+  const now = Date.now();
+  return items
+    .map((item) => {
+      const raw = videos.data.find((video) => video.id === item.id);
+      const ageDays = raw?.created_at
+        ? Math.max(0, (now - new Date(raw.created_at).getTime()) / 86_400_000)
+        : 365;
+      const freshness = 1 + 2.5 * Math.exp(-ageDays / 21);
+      const engagement = 1 + Math.log1p(item.likes * 2 + item.comments * 3);
+      const weight = freshness * engagement;
+      return { item, rank: -Math.log(Math.max(Math.random(), Number.EPSILON)) / weight };
+    })
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ item }) => item);
 }
 
 // Like, save and follow: the screen changes at once, then the saved result is read back.
