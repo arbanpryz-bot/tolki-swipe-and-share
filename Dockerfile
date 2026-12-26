@@ -13,11 +13,11 @@ RUN echo "os-refresh 2026-12-26" && apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /app/.output ./.output
 COPY --from=build /app/.env ./.env
-COPY --from=build /app/server.mjs ./server.mjs
+COPY --from=build /app/start-server.mjs ./start-server.mjs
 ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000
 RUN mkdir -p /app /home/appjet && chown -R 10001:10001 /app /home/appjet
 ENV HOME=/home/appjet
 USER 10001:10001
-CMD ["node", "server.mjs"]
+CMD ["node", "start-server.mjs"]
