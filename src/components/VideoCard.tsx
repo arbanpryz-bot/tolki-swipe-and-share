@@ -1,0 +1,264 @@
+import { Link } from "@tanstack/react-router";
+import {
+  Bookmark,
+  Check,
+  Heart,
+  MessageCircle,
+  Play,
+  Plus,
+  Share2,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+
+import { Avatar } from "@/components/Avatar";
+import { CommentsSheet } from "@/components/CommentsSheet";
+import { ShareSheet } from "@/components/ShareSheet";
+import { supabase } from "@/integrations/supabase/client";
+import { compact, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
+import { cn } from "@/lib/utils";
+
+type Props = {
+  item: FeedItem;
+  active: boolean;
+  muted: boolean;
+  setMuted: (muted: boolean) => void;
+  userId: string;
+};
+
+type TapHeart = { key: number; x: number; y: number };
+
+const LONG_PRESS_MS = 550;
+
+/** One full-screen video slide: play/pause, double-tap like, right-side actions, comments and share. */
+export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
+  const video = useRef<HTMLVideoElement>(null);
+  const signed = useMediaUrl("videos", item.storagePath);
+  const src = item.videoUrl ?? signed;
+  const [paused, setPaused] = useState(false);
+  const [hearts, setHearts] = useState<TapHeart[]>([]);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const tapTimer = useRef<number | null>(null);
+  const pressTimer = useRef<number | null>(null);
+  const pressedAt = useRef(0);
+  const counted = useRef(false);
+  const { like, save, follow } = useFeedActions(userId);
+
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !src) return;
+    if (!active) {
+      el.pause();
+      el.currentTime = 0;
+      setPaused(false);
+    } else if (paused) {
+      el.pause();
+    } else {
+      // Browsers block sound until the first tap: fall back to muted playback.
+      el.play().catch((e: unknown) => {
+        if (e instanceof DOMException && e.name === "NotAllowedError" && !el.muted) setMuted(true);
+      });
+    }
+  }, [active, paused, src, muted, setMuted]);
+
+  // One view each time the video comes on screen and plays.
+  useEffect(() => {
+    if (!active) {
+      counted.current = false;
+      return;
+    }
+    if (counted.current || !src) return;
+    counted.current = true;
+    void supabase.rpc("increment_video_views", { p_video_id: item.id }).then(() => undefined);
+  }, [active, src, item.id]);
+
+  useEffect(() => () => {
+    if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+  }, []);
+
+  // One tap pauses or plays; two quick taps like the video and never unlike it.
+  function tap(e: MouseEvent<HTMLButtonElement>) {
+    if (Date.now() - pressedAt.current < 400) return;
+    if (tapTimer.current === null) {
+      tapTimer.current = window.setTimeout(() => {
+        tapTimer.current = null;
+        setPaused((p) => !p);
+      }, 250);
+      return;
+    }
+    window.clearTimeout(tapTimer.current);
+    tapTimer.current = null;
+    const box = e.currentTarget.getBoundingClientRect();
+    setHearts((h) => [...h, { key: Date.now(), x: e.clientX - box.left, y: e.clientY - box.top }]);
+    if (!item.liked) like.mutate(item);
+  }
+
+  // Holding the video opens the share menu, where Download Video lives.
+  function pressStart() {
+    if (shareOpen || commentsOpen) return;
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    pressTimer.current = window.setTimeout(() => {
+      pressTimer.current = null;
+      pressedAt.current = Date.now();
+      setShareOpen(true);
+    }, LONG_PRESS_MS);
+  }
+
+  function pressEnd() {
+    if (pressTimer.current !== null) {
+      window.clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    }
+  }
+
+  const onFollow =
+    item.userId && item.userId !== userId
+      ? () => !follow.isPending && follow.mutate({ userId: item.userId ?? "", following: item.following })
+      : null;
+
+  const canLinkProfile = !!item.userId;
+  const action = "flex flex-col items-center gap-1 text-xs font-semibold";
+  const icon = "h-9 w-9";
+
+  return (
+    <section
+      data-id={item.id}
+      onPointerDown={pressStart}
+      onPointerUp={pressEnd}
+      onPointerCancel={pressEnd}
+      onPointerMove={pressEnd}
+      onContextMenu={(e) => e.preventDefault()}
+      className="relative h-full snap-start snap-always overflow-hidden"
+    >
+      <video
+        ref={video}
+        src={src}
+        loop
+        playsInline
+        muted={muted}
+        preload={active ? "auto" : "none"}
+        className="h-full w-full object-cover"
+      />
+      <button
+        type="button"
+        aria-label={paused ? "Play video" : "Pause video"}
+        onClick={tap}
+        className="absolute inset-0 grid place-items-center"
+      >
+        {paused && <Play className="h-20 w-20 fill-white/70 text-white/70" />}
+      </button>
+      {hearts.map((h) => (
+        <Heart
+          key={h.key}
+          data-testid="tap-heart"
+          onAnimationEnd={() => setHearts((all) => all.filter((x) => x.key !== h.key))}
+          style={{ left: h.x, top: h.y }}
+          className="pointer-events-none absolute -ml-14 -mt-14 h-28 w-28 animate-heart-pop fill-primary text-primary drop-shadow-lg"
+        />
+      ))}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
+        {canLinkProfile ? (
+          <Link
+            to="/user/$username"
+            params={{ username: item.username }}
+            className="pointer-events-auto inline-block max-w-full truncate font-semibold"
+          >
+            @{item.username}
+          </Link>
+        ) : (
+          <p className="truncate font-semibold">@{item.username}</p>
+        )}
+        {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
+      </div>
+      <div className="absolute bottom-5 right-2 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
+        <div className="relative mb-2">
+          {canLinkProfile ? (
+            <Link
+              to="/user/$username"
+              params={{ username: item.username }}
+              aria-label={`Open @${item.username} profile`}
+              className="block"
+            >
+              <Avatar
+                path={item.avatarPath}
+                name={item.username}
+                className="h-12 w-12 border-2 border-white text-lg"
+              />
+            </Link>
+          ) : (
+            <Avatar
+              path={item.avatarPath}
+              name={item.username}
+              className="h-12 w-12 border-2 border-white text-lg"
+            />
+          )}
+          {onFollow && (
+            <button
+              type="button"
+              onClick={onFollow}
+              aria-pressed={item.following}
+              aria-label={`${item.following ? "Unfollow" : "Follow"} @${item.username}`}
+              className={cn(
+                "absolute -bottom-3 left-1/2 grid h-6 w-6 -translate-x-1/2 place-items-center rounded-full",
+                item.following ? "bg-white text-primary" : "bg-primary text-primary-foreground",
+              )}
+            >
+              {item.following ? (
+                <Check className="h-4 w-4" strokeWidth={3} />
+              ) : (
+                <Plus className="h-4 w-4" strokeWidth={3} />
+              )}
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => !like.isPending && like.mutate(item)}
+          aria-pressed={item.liked}
+          aria-label="Like"
+          className={action}
+        >
+          <Heart className={cn(icon, item.liked ? "fill-primary text-primary" : "fill-white")} />
+          <span data-testid="like-count">{compact(item.likes)}</span>
+        </button>
+        <button type="button" onClick={() => setCommentsOpen(true)} aria-label="Comments" className={action}>
+          <MessageCircle className={cn(icon, "fill-white")} />
+          <span data-testid="comment-count">{compact(item.comments)}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => !save.isPending && save.mutate(item)}
+          aria-pressed={item.saved}
+          aria-label="Save"
+          className={action}
+        >
+          <Bookmark
+            className={cn(icon, item.saved ? "fill-yellow-400 text-yellow-400" : "fill-white")}
+          />
+          <span data-testid="save-count">{compact(item.saves)}</span>
+        </button>
+        <button type="button" onClick={() => setShareOpen(true)} aria-label="Share" className={action}>
+          <Share2 className={cn(icon, "fill-white")} />
+          Share
+        </button>
+        <button
+          type="button"
+          onClick={() => setMuted(!muted)}
+          aria-label={muted ? "Unmute" : "Mute"}
+          className="grid h-9 w-9 place-items-center rounded-full bg-black/50"
+        >
+          {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+        </button>
+      </div>
+      <CommentsSheet
+        videoId={commentsOpen ? item.id : null}
+        userId={userId}
+        onClose={() => setCommentsOpen(false)}
+      />
+      {shareOpen && <ShareSheet item={item} userId={userId} onClose={() => setShareOpen(false)} />}
+    </section>
+  );
+}
