@@ -9,6 +9,8 @@ alter table public.profiles add column if not exists allow_downloads boolean not
 alter table public.profiles add column if not exists comment_permission text not null default 'everyone'
   check (comment_permission in ('everyone', 'followers', 'nobody'));
 
+grant update (private_account, allow_downloads, comment_permission) on public.profiles to authenticated;
+
 alter table public.videos add column if not exists downloads integer not null default 0;
 
 create or replace function public.increment_video_downloads(p_video_id uuid)
@@ -41,3 +43,24 @@ create policy "Users can report videos as themselves"
 create policy "Users can see their own reports"
   on public.reports for select to authenticated
   using (auth.uid() = reporter_id);
+
+-- Comments follow the creator's "Who can comment" setting.
+drop policy if exists "Users write own comments" on public.comments;
+create policy "Users write own comments"
+  on public.comments for insert to authenticated
+  with check (
+    user_id = (select auth.uid())
+    and exists (
+      select 1 from public.videos v
+      left join public.profiles p on p.id = v.user_id
+      where v.id = video_id
+        and (
+          v.user_id is null
+          or p.comment_permission = 'everyone'
+          or (p.comment_permission = 'followers' and exists (
+            select 1 from public.follows f
+            where f.follower_id = (select auth.uid()) and f.following_id = v.user_id
+          ))
+        )
+    )
+  );
