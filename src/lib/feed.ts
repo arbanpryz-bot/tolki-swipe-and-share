@@ -31,10 +31,7 @@ export function uniqueById<T extends { id: string }>(items: T[]): T[] {
  * Reorder so no creator appears twice in a row. When one creator outnumbers the
  * rest we do our best and only allow a repeat once nothing else is left.
  */
-export function separateCreators<T extends Mixable>(
-  ordered: T[],
-  rng: () => number = Math.random,
-): T[] {
+export function separateCreators<T extends Mixable>(ordered: T[]): T[] {
   const pool = [...ordered];
   const out: T[] = [];
   while (pool.length) {
@@ -57,8 +54,10 @@ export function separateCreators<T extends Mixable>(
       return Math.max(0, ...counts.values()) <= Math.ceil(slots / 2);
     });
     const choices = safe.length ? safe : candidates;
-    const windowSize = Math.min(choices.length, 3);
-    const selected = choices[Math.floor(rng() * windowSize) % windowSize];
+    // Keep the highest weighted eligible item first. Randomness already comes
+    // from the weighted exponential ordering above; reshuffling this window
+    // would dilute the popularity signal.
+    const selected = choices[0];
     out.push(pool.splice(selected.index, 1)[0]);
   }
   return out;
@@ -94,7 +93,7 @@ export function mixForYou<T extends Mixable>(
     .sort((a, b) => a.key - b.key)
     .map((entry) => entry.item);
 
-  return separateCreators(weighted, rng);
+  return separateCreators(weighted);
 }
 
 /** Discover: most liked + viewed first. */
