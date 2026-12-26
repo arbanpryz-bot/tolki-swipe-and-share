@@ -47,7 +47,15 @@ function HomePage() {
 
   const list = useQuery({
     queryKey: ["feed", userId, following ? "following" : "all"],
-    queryFn: () => fetchFeed(userId, { following }),
+    queryFn: async () => {
+      const items = await fetchFeed(userId, { following });
+      try {
+        const seen = new Set<string>(JSON.parse(sessionStorage.getItem(`tolki:seen:${userId}`) ?? "[]"));
+        return items.filter((item) => !seen.has(item.id) || item.id === activeId);
+      } catch {
+        return items;
+      }
+    },
   });
   const opened = useQuery({
     queryKey: ["feed", userId, "one", openId],
@@ -59,6 +67,18 @@ function HomePage() {
   const feed = isLoading
     ? []
     : [...first, ...(list.data ?? []).filter((f) => f.id !== first[0]?.id)];
+
+  useEffect(() => {
+    if (!activeId) return;
+    try {
+      const key = `tolki:seen:${userId}`;
+      const seen = new Set<string>(JSON.parse(sessionStorage.getItem(key) ?? "[]"));
+      seen.add(activeId);
+      sessionStorage.setItem(key, JSON.stringify([...seen]));
+    } catch {
+      // Browsers with blocked session storage still get a unique, non-repeating feed list.
+    }
+  }, [activeId, userId]);
 
   const view = `${tab ?? "all"}:${openId ?? ""}`;
   const ids = feed.map((f) => f.id).join(",");
