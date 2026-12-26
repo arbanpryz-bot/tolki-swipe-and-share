@@ -109,6 +109,20 @@ function orderBy<T extends { id: string }>(items: T[], ids: string[]): T[] {
   );
 }
 
+function weightedForYou(items: FeedItem[]): FeedItem[] {
+  const now = Date.now();
+  return items
+    .map((item) => {
+      const ageDays = Math.max(0, (now - new Date(item.createdAt).getTime()) / 86_400_000);
+      const freshness = 1 + 2.5 * Math.exp(-ageDays / 21);
+      const engagement = 1 + Math.log1p(item.likes * 2 + item.comments * 3);
+      const weight = freshness * engagement;
+      return { item, rank: -Math.log(Math.max(Math.random(), Number.EPSILON)) / weight };
+    })
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ item }) => item);
+}
+
 // Feed loaders. Everything is newest first, except Trending (liked + viewed),
 // Liked (newest liked first), Saved (newest saved first) and For You, which is
 // mixed on the home screen so the order is stable while you interact with a video.
@@ -155,7 +169,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
   const videos = await query
     .order("created_at", { ascending: false })
     .order("id")
-    .limit(filter.trending ? 200 : 60);
+    .limit(filter.trending ? 200 : 1000);
   if (videos.error) throw videos.error;
 
   const items: FeedItem[] = videos.data.map((v) => ({
@@ -186,7 +200,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
   // For one creator or the Following feed every item is real; otherwise demo
   // placeholders come after real uploads.
   const specific = filter.mine || filter.following || filter.byUser;
-  return specific ? newest : [...newest.filter((i) => i.userId), ...newest.filter((i) => !i.userId)];
+  return specific ? newest : weightedForYou(newest);
 }
 
 export type ProfileStats = { following: number; followers: number; likes: number };
