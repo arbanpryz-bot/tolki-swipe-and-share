@@ -39,21 +39,27 @@ export function separateCreators<T extends Mixable>(
   const out: T[] = [];
   while (pool.length) {
     const last = out.length ? creatorKey(out[out.length - 1]) : null;
-    const eligible: number[] = [];
-    pool.forEach((item, index) => {
-      if (creatorKey(item) !== last) eligible.push(index);
+    const eligible = pool
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => creatorKey(item) !== last);
+    const candidates = eligible.length ? eligible : pool.map((item, index) => ({ item, index }));
+
+    // Avoid a choice that would leave one creator with more than half of the
+    // remaining slots; that is what can otherwise force an adjacent repeat.
+    const safe = candidates.filter(({ index }) => {
+      const remaining = pool.filter((_, i) => i !== index);
+      const counts = new Map<string, number>();
+      for (const item of remaining) {
+        const key = creatorKey(item);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      const slots = remaining.length;
+      return Math.max(0, ...counts.values()) <= Math.ceil(slots / 2);
     });
-    let index: number;
-    if (eligible.length === 0) {
-      index = 0;
-    } else if (eligible.length === 1) {
-      index = eligible[0];
-    } else {
-      // Pick among the first few eligible items so order still varies per refresh.
-      const windowSize = Math.min(eligible.length, 3);
-      index = eligible[Math.floor(rng() * windowSize) % windowSize];
-    }
-    out.push(pool.splice(index, 1)[0]);
+    const choices = safe.length ? safe : candidates;
+    const windowSize = Math.min(choices.length, 3);
+    const selected = choices[Math.floor(rng() * windowSize) % windowSize];
+    out.push(pool.splice(selected.index, 1)[0]);
   }
   return out;
 }
@@ -80,7 +86,7 @@ export function mixForYou<T extends Mixable>(
       const created = new Date(item.createdAt || 0).getTime();
       const ageDays = Number.isFinite(created) && created > 0 ? Math.max(0, (now - created) / 86_400_000) : 30;
       const freshness = 1 / (1 + ageDays / 14);
-      const weight = 0.3 + 2.2 * popularity + 0.5 * freshness;
+      const weight = 0.2 + 5 * popularity + 0.5 * freshness;
       const roll = Math.min(Math.max(rng(), 1e-9), 1);
       // Exponential race: smaller key wins, so heavier items land earlier more often.
       return { item, key: -Math.log(roll) / weight };
