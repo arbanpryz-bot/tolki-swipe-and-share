@@ -98,7 +98,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
   if (filter.id) query = query.eq("id", filter.id);
   if (filter.search) query = query.ilike("caption", `%${filter.search.replace(/[\\%_]/g, "\\$&")}%`);
   if (filter.trending) query = query.order("views", { ascending: false });
-  const videos = await query.order("created_at", { ascending: false }).order("id").limit(200);
+  const videos = await query.order("created_at", { ascending: false }).order("id").limit(1000);
   if (videos.error) throw videos.error;
 
   const items = videos.data.map((v) => ({
