@@ -11,9 +11,16 @@ function safeEqual(left: string, right: string) {
 
 export async function verifyOwnerCode(userId: string, code: string) {
   const expected = process.env.OWNER_CODE;
-  if (!expected || !code || !safeEqual(code, expected)) {
-    return { ok: false as const, error: "Invalid owner code" };
+  const { data: attempt } = await db.from("owner_login_attempts").select("failed_attempts,locked_until").eq("user_id", userId).maybeSingle();
+  if (attempt?.locked_until && new Date(attempt.locked_until).getTime() > Date.now()) {
+    return { ok: false as const, error: "Too many attempts. Try again in 15 minutes." };
   }
+  if (!expected || !code || !safeEqual(code, expected)) {
+    const failed = (attempt?.failed_attempts ?? 0) + 1;
+    await db.from("owner_login_attempts").upsert({ user_id: userId, failed_attempts: failed, locked_until: failed >= 5 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    return { ok: false as const, error: failed >= 5 ? "Too many attempts. Try again in 15 minutes." : "Invalid owner code" };
+  }
+  await db.from("owner_login_attempts").delete().eq("user_id", userId);
   const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
   const { error } = await db.from("owner_sessions").upsert(
     { user_id: userId, expires_at: expiresAt },
