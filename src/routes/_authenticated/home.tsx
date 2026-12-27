@@ -208,6 +208,18 @@ function VideoCard({
   onComment,
 }: CardProps) {
   const video = useRef<HTMLVideoElement>(null);
+  const audio = useRef<HTMLAudioElement>(null);
+  const soundSource = useQuery({
+    queryKey: ["sound-source-video", item.soundSourceVideoId],
+    enabled: !!item.soundSourceVideoId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("videos").select("storage_path,video_url").eq("id", item.soundSourceVideoId!).single();
+      if (error) throw error;
+      return data;
+    },
+  });
+  const soundStorageUrl = useMediaUrl("videos", soundSource.data?.storage_path);
+  const soundUrl = soundSource.data?.video_url ?? soundStorageUrl;
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
   const [paused, setPaused] = useState(false);
@@ -234,6 +246,19 @@ function VideoCard({
       });
     }
   }, [active, paused, src, muted, setMuted]);
+
+  useEffect(() => {
+    const player = audio.current;
+    if (!player || !item.soundSourceVideoId || !soundUrl) return;
+    if (!active || muted || paused) {
+      player.pause();
+      return;
+    }
+    const target = video.current?.currentTime ?? 0;
+    if (Math.abs(player.currentTime - target) > 0.6) player.currentTime = target;
+    void player.play().catch(() => setMuted(true));
+    return () => player.pause();
+  }, [active, muted, paused, item.soundSourceVideoId, soundUrl, setMuted]);
 
   // One view each time the video comes on screen and plays.
   useEffect(() => {
@@ -288,13 +313,18 @@ function VideoCard({
         src={src}
         loop
         playsInline
-        muted={muted}
+        muted={muted || !!item.soundSourceVideoId}
         preload={active ? "auto" : "none"}
         onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onDurationChange={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          const time = e.currentTarget.currentTime;
+          setCurrentTime(time);
+          if (audio.current && item.soundSourceVideoId && Math.abs(audio.current.currentTime - time) > 0.8) audio.current.currentTime = time;
+        }}
         className="h-full w-full object-cover"
       />
+      {item.soundSourceVideoId && soundUrl && <audio ref={audio} src={soundUrl} preload="auto" />}
       <button
         type="button"
         aria-label={paused ? "Play video" : "Pause video"}
