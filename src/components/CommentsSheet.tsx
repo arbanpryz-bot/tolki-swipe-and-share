@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,7 +24,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("comments")
-        .select("id, body, user_id, updated_at, profiles!comments_user_id_fkey(username, avatar_path), comment_likes(user_id)")
+        .select("id, body, user_id, updated_at, profiles!comments_user_id_fkey(username, avatar_path, is_verified), comment_likes(user_id)")
         .eq("video_id", videoId ?? "")
         .order("created_at")
         .order("id")
@@ -110,7 +111,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
                 <Avatar path={c.profiles?.avatar_path} name={name} className="h-9 w-9 text-sm" />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-muted-foreground">
-                    @{name}
+                    @{name}{c.profiles?.is_verified && <VerifiedBadge className="ml-1 inline-block h-3.5 w-3.5 text-sky-400" />}
                     {c.updated_at && " · edited"}
                   </p>
                   <p className="break-words text-sm">{c.body}</p>
