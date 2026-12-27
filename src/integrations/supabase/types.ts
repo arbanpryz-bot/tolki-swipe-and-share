@@ -167,6 +167,8 @@ export type Database = {
           display_name: string
           id: string
           username: string
+          is_verified: boolean
+          is_banned: boolean
         }
         ComputedFields: never
         Insert: {
@@ -176,6 +178,8 @@ export type Database = {
           display_name: string
           id: string
           username: string
+          is_verified?: boolean
+          is_banned?: boolean
         }
         Update: {
           avatar_path?: string | null
@@ -184,6 +188,8 @@ export type Database = {
           display_name?: string
           id?: string
           username?: string
+          is_verified?: boolean
+          is_banned?: boolean
         }
         Relationships: []
       }
@@ -228,6 +234,9 @@ export type Database = {
           demo_username: string | null
           id: string
           storage_path: string | null
+          sound_source_video_id: string | null
+          sound_name: string | null
+          removed_at: string | null
           user_id: string | null
           video_url: string | null
           views: number
@@ -239,6 +248,9 @@ export type Database = {
           demo_username?: string | null
           id?: string
           storage_path?: string | null
+          sound_source_video_id?: string | null
+          sound_name?: string | null
+          removed_at?: string | null
           user_id?: string | null
           video_url?: string | null
           views?: number
@@ -249,11 +261,21 @@ export type Database = {
           demo_username?: string | null
           id?: string
           storage_path?: string | null
+          sound_source_video_id?: string | null
+          sound_name?: string | null
+          removed_at?: string | null
           user_id?: string | null
           video_url?: string | null
           views?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "videos_sound_source_video_id_fkey"
+            columns: ["sound_source_video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "videos_user_id_fkey"
             columns: ["user_id"]
