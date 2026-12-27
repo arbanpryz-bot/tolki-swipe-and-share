@@ -159,6 +159,18 @@ export type Database = {
           },
         ]
       }
+      owner_sessions: {
+        Row: { user_id: string; expires_at: string; created_at: string }
+        Insert: { user_id: string; expires_at: string; created_at?: string }
+        Update: { user_id?: string; expires_at?: string; created_at?: string }
+        Relationships: []
+      }
+      owner_login_attempts: {
+        Row: { user_id: string; failed_attempts: number; locked_until: string | null; updated_at: string }
+        Insert: { user_id: string; failed_attempts?: number; locked_until?: string | null; updated_at?: string }
+        Update: { user_id?: string; failed_attempts?: number; locked_until?: string | null; updated_at?: string }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_path: string | null
