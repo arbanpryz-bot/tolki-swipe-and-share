@@ -376,7 +376,7 @@ function VideoCard({
         {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
         <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-white/90"><span>♪</span><span className="truncate">Original audio · @{soundOwnerUsername}</span></Link>
       </div>
-      <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} aria-label="Open original sound" className="absolute bottom-24 right-3 z-10 rounded-full border-2 border-white bg-black p-1 shadow-lg"><Avatar path={item.avatarPath} name={item.username} className="h-11 w-11 animate-spin border border-white" /></Link>
+      <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} aria-label="Open original sound" className="absolute bottom-24 right-3 z-10 rounded-full border-2 border-white bg-black p-1 shadow-lg"><Avatar path={item.avatarPath} name={item.username} className={`h-11 w-11 border border-white ${active && !paused ? "animate-spin" : ""}`} /></Link>
       <div className="absolute bottom-5 right-2 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
         <div className="relative mb-2">
           {item.userId ? (
