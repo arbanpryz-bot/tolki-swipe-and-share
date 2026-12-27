@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/post")({
 const MAX_BYTES = 50 * 1024 * 1024;
 
 function PostPage() {
-  const { userId } = Route.useRouteContext();
+  const { userId } = Route.useRouteContext();\n  const { sound } = Route.useSearch();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
@@ -44,7 +44,7 @@ function PostPage() {
       const path = await uploadMedia("videos", userId, file);
       const { error } = await supabase
         .from("videos")
-        .insert({ user_id: userId, storage_path: path, caption: caption.trim() });
+        .insert({ user_id: userId, storage_path: path, caption: caption.trim(), sound_source_video_id: sound ?? null } as any);
       if (error) {
         await supabase.storage.from("videos").remove([path]);
         throw error;
@@ -60,7 +60,7 @@ function PostPage() {
 
   return (
     <div className="flex min-h-full flex-col gap-4 p-4">
-      <h1 className="text-2xl font-bold">New post</h1>
+      <h1 className="text-2xl font-bold">New post</h1>\n      {sound && <p className="rounded-lg border border-red-900 bg-red-950/30 p-3 text-sm text-red-400">♪ Original sound attached</p>}
       <label className="relative grid aspect-[9/14] w-full cursor-pointer place-items-center overflow-hidden rounded-2xl border border-dashed border-input bg-card">
         {preview ? (
           <video src={preview} controls playsInline loop className="h-full w-full object-contain" />
