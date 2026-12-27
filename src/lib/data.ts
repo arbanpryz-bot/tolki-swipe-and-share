@@ -318,7 +318,7 @@ export function useFollowing(userId: string) {
 // People whose name or username contains the text; everyone (first 30) when it is empty.
 export async function searchPeople(text: string) {
   const term = text.replace(/[^\p{L}\p{N} .-]/gu, "").trim();
-  let query = supabase.from("profiles").select("id, username, display_name, avatar_path");
+  let query = supabase.from("profiles").select("id, username, display_name, avatar_path, is_verified");
   if (term) query = query.or(`username.ilike."%${term}%",display_name.ilike."%${term}%"`);
   const { data, error } = await query.order("username").limit(30);
   if (error) throw error;
@@ -329,6 +329,7 @@ export type InboxItem = {
   key: string;
   username: string;
   avatarPath: string | null;
+  verified: boolean;
   text: string;
   at: string;
   videoId: string | null;
@@ -340,14 +341,14 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
   const [follows, likes, comments] = await Promise.all([
     supabase
       .from("follows")
-      .select("created_at, follower_id, profiles!follows_follower_id_fkey(username, avatar_path)")
+      .select("created_at, follower_id, profiles!follows_follower_id_fkey(username, avatar_path, is_verified)")
       .eq("following_id", userId)
       .order("created_at", newest)
       .limit(30),
     supabase
       .from("likes")
       .select(
-        "created_at, video_id, user_id, profiles!likes_user_id_fkey(username, avatar_path), videos!inner(user_id)",
+        "created_at, video_id, user_id, profiles!likes_user_id_fkey(username, avatar_path, is_verified), videos!inner(user_id)",
       )
       .eq("videos.user_id", userId)
       .neq("user_id", userId)
@@ -356,7 +357,7 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
     supabase
       .from("comments")
       .select(
-        "id, created_at, video_id, body, profiles!comments_user_id_fkey(username, avatar_path), videos!inner(user_id)",
+        "id, created_at, video_id, body, profiles!comments_user_id_fkey(username, avatar_path, is_verified), videos!inner(user_id)",
       )
       .eq("videos.user_id", userId)
       .neq("user_id", userId)
@@ -370,6 +371,7 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
       key: `follow-${f.follower_id}`,
       username: f.profiles.username,
       avatarPath: f.profiles.avatar_path,
+      verified: Boolean(f.profiles.is_verified),
       text: "started following you",
       at: f.created_at,
       videoId: null,
@@ -378,6 +380,7 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
       key: `like-${l.video_id}-${l.user_id}`,
       username: l.profiles.username,
       avatarPath: l.profiles.avatar_path,
+      verified: Boolean(l.profiles.is_verified),
       text: "liked your video",
       at: l.created_at,
       videoId: l.video_id,
@@ -386,6 +389,7 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
       key: `comment-${c.id}`,
       username: c.profiles.username,
       avatarPath: c.profiles.avatar_path,
+      verified: Boolean(c.profiles.is_verified),
       text: `commented: ${c.body}`,
       at: c.created_at,
       videoId: c.video_id,
