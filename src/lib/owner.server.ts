@@ -9,7 +9,8 @@ function safeEqual(left: string, right: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function verifyOwnerCode(userId: string, code: string) {
+export async function verifyOwnerCode(userId: string, sessionId: string, code: string) {
+  if (!sessionId) return { ok: false as const, error: "No active session" };
   const expected = process.env.OWNER_CODE;
   const { data: attempt } = await db.from("owner_login_attempts").select("failed_attempts,locked_until").eq("user_id", userId).maybeSingle();
   if (attempt?.locked_until && new Date(attempt.locked_until).getTime() > Date.now()) {
@@ -24,21 +25,21 @@ export async function verifyOwnerCode(userId: string, code: string) {
   await db.from("owner_login_attempts").delete().eq("user_id", userId);
   const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
   const { error } = await db.from("owner_sessions").upsert(
-    { user_id: userId, expires_at: expiresAt },
+    { user_id: userId, session_id: sessionId, expires_at: expiresAt },
     { onConflict: "user_id" },
   );
   if (error) throw new Error("Could not start owner session");
   return { ok: true as const, expiresAt };
 }
 
-async function requireOwner(userId: string) {
+async function requireOwner(userId: string, sessionId: string) {
   const { data, error } = await db.from("owner_sessions")
-    .select("expires_at").eq("user_id", userId).gt("expires_at", new Date().toISOString()).maybeSingle();
+    .select("expires_at").eq("user_id", userId).eq("session_id", sessionId).gt("expires_at", new Date().toISOString()).maybeSingle();
   if (error || !data) throw new Error("Owner access required");
 }
 
-export async function getOwnerOverview(userId: string) {
-  await requireOwner(userId);
+export async function getOwnerOverview(userId: string, sessionId: string) {
+  await requireOwner(userId, sessionId);
   const [profiles, videos] = await Promise.all([
     db.from("profiles").select("id,username,display_name,avatar_path,is_verified,is_banned,created_at").order("created_at", { ascending: false }).limit(200),
     db.from("videos").select("id,user_id,caption,created_at,removed_at,profiles(username)").order("created_at", { ascending: false }).limit(200),
@@ -48,8 +49,8 @@ export async function getOwnerOverview(userId: string) {
   return { users: profiles.data ?? [], videos: videos.data ?? [] };
 }
 
-export async function moderateOwner(userId: string, action: string, targetId: string, value: boolean) {
-  await requireOwner(userId);
+export async function moderateOwner(userId: string, sessionId: string, action: string, targetId: string, value: boolean) {
+  await requireOwner(userId, sessionId);
   if (!targetId || targetId === userId) throw new Error("Invalid moderation target");
   if (action === "verify") {
     const { error } = await db.from("profiles").update({ is_verified: value }).eq("id", targetId);
