@@ -60,3 +60,14 @@ create policy "Active users add own likes" on public.likes
 revoke update (is_verified, is_banned) on public.profiles from authenticated, anon;
 revoke update (removed_at, sound_source_video_id, sound_name) on public.videos from authenticated, anon;
 grant select on public.owner_sessions to service_role;
+
+-- Per-account lockout for repeated owner-code guesses.
+create table if not exists public.owner_login_attempts (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  failed_attempts integer not null default 0,
+  locked_until timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.owner_login_attempts enable row level security;
+revoke all on public.owner_login_attempts from anon, authenticated;
+grant all on public.owner_login_attempts to service_role;
