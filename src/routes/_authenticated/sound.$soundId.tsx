@@ -29,7 +29,7 @@ function SoundPage() {
   const sourceUrl = data?.source.video_url ?? sourceStorageUrl;
   if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading sound…</div>;
   if (!data) return <div className="p-8 text-center">Sound not found.</div>;
-  const owner = data.source.profiles as any;
+  const owner = data.source.profiles;
   const name = data.source.sound_name || data.source.caption?.slice(0, 48) || "Original sound";
   return (
     <main className="min-h-full bg-black p-4 text-white">
@@ -45,7 +45,7 @@ function SoundPage() {
         <Button asChild className="mt-4 h-12 w-full bg-red-600 font-bold text-white hover:bg-red-700"><Link to="/post" search={{ sound: soundId }}>Use This Sound</Link></Button>
       </section>
       <h2 className="mb-3 mt-7 text-lg font-bold">Videos using this sound</h2>
-      {data.uses.length ? <ul className="grid grid-cols-3 gap-1">{data.uses.map((v: any) => <li key={v.id}><VideoThumb item={{ id:v.id, userId:v.user_id, storagePath:v.storage_path, videoUrl:v.video_url, username:v.profiles?.username || "tolki", avatarPath:v.profiles?.avatar_path || null, caption:v.caption || "", soundSourceVideoId:soundId, soundName:name, verified:false, views:0, likes:0, comments:0, saves:0, liked:false, saved:false, following:false, createdAt:v.created_at }} /></li>)}</ul> : <p className="py-8 text-center text-sm text-zinc-500">No videos have used this sound yet.</p>}
+      {data.uses.length ? <ul className="grid grid-cols-3 gap-1">{data.uses.map((v) => <li key={v.id}><VideoThumb item={{ id:v.id, userId:v.user_id, storagePath:v.storage_path, videoUrl:v.video_url, username:v.profiles?.username || "tolki", avatarPath:v.profiles?.avatar_path || null, caption:v.caption || "", soundSourceVideoId:soundId, soundName:name, verified:false, views:0, likes:0, comments:0, saves:0, liked:false, saved:false, following:false, createdAt:v.created_at }} /></li>)}</ul> : <p className="py-8 text-center text-sm text-zinc-500">No videos have used this sound yet.</p>}
     </main>
   );
 }
