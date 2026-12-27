@@ -100,6 +100,9 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
       throw new Error('Unauthorized: No user ID found in token');
     }
 
+    const { data: profileState } = await supabase.from("profiles").select("is_banned").eq("id", data.claims.sub).maybeSingle();
+    if (profileState?.is_banned) throw new Error("Account suspended");
+
     return next({
       context: {
         supabase,
