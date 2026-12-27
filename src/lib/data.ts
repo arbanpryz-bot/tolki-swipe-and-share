@@ -37,6 +37,7 @@ export type ProfileRow = {
   display_name: string;
   bio: string;
   avatar_path: string | null;
+  is_verified?: boolean;
 };
 
 export function useProfile(userId: string) {
@@ -74,6 +75,9 @@ export type FeedItem = {
   username: string;
   avatarPath: string | null;
   caption: string;
+  soundSourceVideoId: string | null;
+  soundName: string | null;
+  verified: boolean;
   views: number;
   likes: number;
   comments: number;
@@ -99,7 +103,7 @@ export type FeedFilter = {
 };
 
 const VIDEO_COLUMNS =
-  "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, avatar_path), likes(count), comments(count), saves(count)";
+  "id, user_id, storage_path, video_url, demo_username, caption, sound_source_video_id, sound_name, views, created_at, profiles!videos_user_id_fkey(username, avatar_path, is_verified), likes(count), comments(count), saves(count)";
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
@@ -178,6 +182,9 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     username: v.profiles?.username ?? v.demo_username ?? "tolki",
     avatarPath: v.profiles?.avatar_path ?? null,
     caption: v.caption,
+    soundSourceVideoId: v.sound_source_video_id ?? null,
+    soundName: v.sound_name ?? null,
+    verified: Boolean(v.profiles?.is_verified),
     views: v.views,
     likes: v.likes[0]?.count ?? 0,
     comments: v.comments[0]?.count ?? 0,
