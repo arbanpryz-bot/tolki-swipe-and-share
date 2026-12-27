@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-const db = supabaseAdmin as any;
+const db = supabaseAdmin;
 
 function safeEqual(left: string, right: string) {
   const a = Buffer.from(left);
