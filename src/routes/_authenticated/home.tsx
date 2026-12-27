@@ -213,13 +213,14 @@ function VideoCard({
     queryKey: ["sound-source-video", item.soundSourceVideoId],
     enabled: !!item.soundSourceVideoId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("videos").select("storage_path,video_url").eq("id", item.soundSourceVideoId!).single();
+      const { data, error } = await supabase.from("videos").select("storage_path,video_url,profiles!videos_user_id_fkey(username)").eq("id", item.soundSourceVideoId!).single();
       if (error) throw error;
       return data;
     },
   });
   const soundStorageUrl = useMediaUrl("videos", soundSource.data?.storage_path);
   const soundUrl = soundSource.data?.video_url ?? soundStorageUrl;
+  const soundOwnerUsername = (soundSource.data?.profiles as any)?.username ?? item.username;
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
   const [paused, setPaused] = useState(false);
@@ -373,7 +374,7 @@ function VideoCard({
           <p className="truncate font-semibold">@{item.username}</p>
         )}
         {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
-        <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-white/90"><span>♪</span><span className="truncate">{item.soundName || "Original audio"} · @{item.username}</span></Link>
+        <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-white/90"><span>♪</span><span className="truncate">Original audio · @{soundOwnerUsername}</span></Link>
       </div>
       <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} aria-label="Open original sound" className="absolute bottom-24 right-3 z-10 rounded-full border-2 border-white bg-black p-1 shadow-lg"><Avatar path={item.avatarPath} name={item.username} className="h-11 w-11 animate-spin border border-white" /></Link>
       <div className="absolute bottom-5 right-2 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
