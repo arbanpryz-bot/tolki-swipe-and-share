@@ -71,3 +71,12 @@ create table if not exists public.owner_login_attempts (
 alter table public.owner_login_attempts enable row level security;
 revoke all on public.owner_login_attempts from anon, authenticated;
 grant all on public.owner_login_attempts to service_role;
+
+-- Prevent banned accounts from uploading media into private storage buckets.
+drop policy if exists "Users add own uploads" on storage.objects;
+create policy "Active users add own uploads" on storage.objects
+  for insert to authenticated with check (
+    bucket_id in ('videos', 'avatars')
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.is_banned = false)
+  );
