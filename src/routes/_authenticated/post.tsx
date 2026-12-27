@@ -46,7 +46,7 @@ function PostPage() {
       const path = await uploadMedia("videos", userId, file);
       const { error } = await supabase
         .from("videos")
-        .insert({ user_id: userId, storage_path: path, caption: caption.trim(), sound_source_video_id: sound ?? null } as any);
+        .insert({ user_id: userId, storage_path: path, caption: caption.trim(), sound_source_video_id: sound ?? null });
       if (error) {
         await supabase.storage.from("videos").remove([path]);
         throw error;
