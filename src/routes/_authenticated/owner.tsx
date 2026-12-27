@@ -60,7 +60,7 @@ function OwnerPage() {
           </div>
           {data.isLoading && <p className="py-10 text-center text-zinc-400">Loading dashboard…</p>}
           {data.isError && <p className="py-10 text-center text-red-400">Owner session expired. Refresh and verify again.</p>}
-          {tab === "users" && data.data?.users.map((user: any) => (
+          {tab === "users" && data.data?.users.map((user) => (
             <article key={user.id} className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
               <div className="min-w-0"><p className="inline-flex items-center gap-1 truncate font-semibold">@{user.username}{user.is_verified && <VerifiedBadge />}</p><p className="text-xs text-zinc-500">{user.is_banned ? "Banned" : user.is_verified ? "Verified" : "Standard user"}</p></div>
               <div className="flex shrink-0 gap-1">
@@ -69,7 +69,7 @@ function OwnerPage() {
               </div>
             </article>
           ))}
-          {tab === "videos" && data.data?.videos.map((video: any) => (
+          {tab === "videos" && data.data?.videos.map((video) => (
             <article key={video.id} className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
               <div className="min-w-0"><p className="truncate font-semibold">{video.profiles?.username ? "@" + video.profiles.username : "TOLKI video"}</p><p className="truncate text-xs text-zinc-500">{video.caption || "No caption"}</p><p className="text-xs text-zinc-600">{video.removed_at ? "Removed" : "Public"}</p></div>
               <Button size="icon" variant="secondary" aria-label="Remove or restore video" onClick={() => moderate.mutate({ action: "remove-video", targetId: video.id, value: !video.removed_at })}>{video.removed_at ? <RotateCcw /> : <Trash2 className="text-red-500" />}</Button>
