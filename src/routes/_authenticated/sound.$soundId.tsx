@@ -25,7 +25,8 @@ function SoundPage() {
       return { source, uses: uses ?? [] };
     },
   });
-  const sourceUrl = useMediaUrl("videos", data?.source.storage_path);
+  const sourceStorageUrl = useMediaUrl("videos", data?.source.storage_path);
+  const sourceUrl = data?.source.video_url ?? sourceStorageUrl;
   if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading sound…</div>;
   if (!data) return <div className="p-8 text-center">Sound not found.</div>;
   const owner = data.source.profiles as any;
