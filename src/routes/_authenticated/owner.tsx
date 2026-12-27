@@ -4,6 +4,7 @@ import { Crown, ShieldCheck, ShieldOff, Trash2, RotateCcw, Users, Video } from "
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { Input } from "@/components/ui/input";
 import { enterOwnerMode, loadOwnerOverview, ownerModerate } from "@/lib/owner.functions";
 
@@ -61,7 +62,7 @@ function OwnerPage() {
           {data.isError && <p className="py-10 text-center text-red-400">Owner session expired. Refresh and verify again.</p>}
           {tab === "users" && data.data?.users.map((user: any) => (
             <article key={user.id} className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-              <div className="min-w-0"><p className="truncate font-semibold">@{user.username}</p><p className="text-xs text-zinc-500">{user.is_banned ? "Banned" : user.is_verified ? "Verified" : "Standard user"}</p></div>
+              <div className="min-w-0"><p className="inline-flex items-center gap-1 truncate font-semibold">@{user.username}{user.is_verified && <VerifiedBadge />}</p><p className="text-xs text-zinc-500">{user.is_banned ? "Banned" : user.is_verified ? "Verified" : "Standard user"}</p></div>
               <div className="flex shrink-0 gap-1">
                 <Button size="icon" variant="secondary" aria-label="Verify or unverify user" onClick={() => moderate.mutate({ action: "verify", targetId: user.id, value: !user.is_verified })}><ShieldCheck className={user.is_verified ? "text-green-400" : ""} /></Button>
                 <Button size="icon" variant="secondary" aria-label="Ban or unban user" onClick={() => moderate.mutate({ action: "ban", targetId: user.id, value: !user.is_banned })}><ShieldOff className={user.is_banned ? "text-red-500" : ""} /></Button>
