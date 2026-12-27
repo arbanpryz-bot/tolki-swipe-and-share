@@ -160,9 +160,9 @@ export type Database = {
         ]
       }
       owner_sessions: {
-        Row: { user_id: string; expires_at: string; created_at: string }
-        Insert: { user_id: string; expires_at: string; created_at?: string }
-        Update: { user_id?: string; expires_at?: string; created_at?: string }
+        Row: { user_id: string; session_id: string; expires_at: string; created_at: string }
+        Insert: { user_id: string; session_id: string; expires_at: string; created_at?: string }
+        Update: { user_id?: string; session_id?: string; expires_at?: string; created_at?: string }
         Relationships: []
       }
       owner_login_attempts: {
