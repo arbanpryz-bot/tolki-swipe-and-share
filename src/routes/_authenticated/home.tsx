@@ -220,7 +220,7 @@ function VideoCard({
   });
   const soundStorageUrl = useMediaUrl("videos", soundSource.data?.storage_path);
   const soundUrl = soundSource.data?.video_url ?? soundStorageUrl;
-  const soundOwnerUsername = (soundSource.data?.profiles as any)?.username ?? item.username;
+  const soundOwnerUsername = soundSource.data?.profiles?.username ?? item.username;
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
   const [paused, setPaused] = useState(false);
