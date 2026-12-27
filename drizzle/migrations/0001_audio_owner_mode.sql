@@ -13,6 +13,7 @@ create index if not exists videos_public_created_idx on public.videos(created_at
 
 create table if not exists public.owner_sessions (
   user_id uuid primary key references auth.users(id) on delete cascade,
+  session_id uuid not null,
   expires_at timestamptz not null,
   created_at timestamptz not null default now()
 );
