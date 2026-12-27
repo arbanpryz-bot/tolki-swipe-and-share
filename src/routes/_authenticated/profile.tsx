@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { VideoThumb } from "@/components/VideoThumb";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -90,7 +91,7 @@ function ProfilePage() {
           <Avatar path={profile.avatar_path} name={profile.display_name} className="h-24 w-24 text-4xl ring-2 ring-primary ring-offset-2 ring-offset-background" />
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
-            <p className="truncate text-muted-foreground">@{profile.username}</p>
+            <p className="flex items-center gap-1 truncate text-muted-foreground">@{profile.username}{(profile as any).is_verified && <VerifiedBadge />}</p>
             {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
           </div>
         </header>
@@ -151,7 +152,9 @@ function ProfilePage() {
         ))}
       </dl>
 
-      <div className="mt-5 grid grid-cols-2 gap-2">\n        <Button asChild variant="secondary" className="col-span-2 h-10 border border-red-900 text-red-500"><Link to="/owner"><Crown className="mr-2 h-4 w-4" /> Owner Mode</Link></Button>
+      <div className="mt-5 grid grid-cols-2 gap-2">
+        <Button asChild variant="secondary" className="col-span-2 h-10 border border-red-900 text-red-500"><Link to="/owner"><Crown className="mr-2 h-4 w-4" /> Owner Mode</Link></Button>
+        <Button asChild variant="secondary" className="col-span-2 h-10 border border-red-900 text-red-500"><Link to="/owner"><Crown className="mr-2 h-4 w-4" /> Owner Mode</Link></Button>
         <Button onClick={() => setDialog("edit")} className="col-span-2 h-11 font-semibold">
           <Pencil /> Edit Profile
         </Button>
