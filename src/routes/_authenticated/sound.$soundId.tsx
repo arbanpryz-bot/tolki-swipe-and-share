@@ -20,7 +20,7 @@ function SoundPage() {
       const { data: source, error } = await supabase.from("videos").select("id,user_id,storage_path,video_url,sound_name,caption,profiles!videos_user_id_fkey(username,avatar_path)").eq("id", soundId).maybeSingle();
       if (error) throw error;
       if (!source) throw new Error("Sound not found");
-      const { data: uses, error: usesError } = await supabase.from("videos").select("id,user_id,storage_path,video_url,caption,created_at,profiles!videos_user_id_fkey(username,avatar_path)").eq("sound_source_video_id", soundId).is("removed_at", null).order("created_at", { ascending: false });
+      const { data: uses, error: usesError } = await supabase.from("videos").select("id,user_id,storage_path,video_url,caption,created_at,profiles!videos_user_id_fkey(username,avatar_path)").or(`id.eq.${soundId},sound_source_video_id.eq.${soundId}`).is("removed_at", null).order("created_at", { ascending: false });
       if (usesError) throw usesError;
       return { source, uses: uses ?? [] };
     },
