@@ -138,7 +138,7 @@ function ProfilePage() {
         />
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
-          <p className="truncate text-muted-foreground">@{profile.username}</p>
+          <p className="flex items-center gap-1 truncate text-muted-foreground">@{profile.username}{profile.is_verified && <VerifiedBadge />}</p>
           {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
         </div>
       </header>
@@ -153,7 +153,6 @@ function ProfilePage() {
       </dl>
 
       <div className="mt-5 grid grid-cols-2 gap-2">
-        <Button asChild variant="secondary" className="col-span-2 h-10 border border-red-900 text-red-500"><Link to="/owner"><Crown className="mr-2 h-4 w-4" /> Owner Mode</Link></Button>
         <Button asChild variant="secondary" className="col-span-2 h-10 border border-red-900 text-red-500"><Link to="/owner"><Crown className="mr-2 h-4 w-4" /> Owner Mode</Link></Button>
         <Button onClick={() => setDialog("edit")} className="col-span-2 h-11 font-semibold">
           <Pencil /> Edit Profile
