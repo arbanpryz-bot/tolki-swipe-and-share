@@ -46,7 +46,7 @@ export function useProfile(userId: string) {
     queryFn: async (): Promise<ProfileRow> => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, username, display_name, bio, avatar_path")
+        .select("id, username, display_name, bio, avatar_path, is_verified")
         .eq("id", userId)
         .single();
       if (error) throw error;
