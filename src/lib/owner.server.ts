@@ -55,12 +55,17 @@ export async function moderateOwner(userId: string, action: string, targetId: st
     const { error } = await db.from("profiles").update({ is_verified: value }).eq("id", targetId);
     if (error) throw error;
   } else if (action === "ban") {
-    const { error } = await db.from("profiles").update({ is_banned: value }).eq("id", targetId);
-    if (error) throw error;
-    const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(targetId, {
-      ban_duration: value ? "876000h" : "none",
-    });
-    if (authError) throw authError;
+    if (value) {
+      const { error } = await db.from("profiles").update({ is_banned: true }).eq("id", targetId);
+      if (error) throw error;
+      const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(targetId, { ban_duration: "876000h" });
+      if (authError) throw authError;
+    } else {
+      const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(targetId, { ban_duration: "none" });
+      if (authError) throw authError;
+      const { error } = await db.from("profiles").update({ is_banned: false }).eq("id", targetId);
+      if (error) throw error;
+    }
   } else if (action === "remove-video") {
     const { error } = await db.from("videos")
       .update({ removed_at: value ? new Date().toISOString() : null }).eq("id", targetId);
