@@ -60,7 +60,7 @@ export async function fetchProfileByUsername(username: string): Promise<ProfileR
   const clean = username.replace(/^@/, "").toLowerCase();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, username, display_name, bio, avatar_path")
+    .select("id, username, display_name, bio, avatar_path, is_verified")
     .eq("username", clean)
     .maybeSingle();
   if (error) throw error;
