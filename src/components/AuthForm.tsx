@@ -11,15 +11,17 @@ import { normalizeUsername, usernameError, usernameToEmail } from "@/lib/usernam
 export function AuthForm({ mode }: { mode: "signup" | "signin" }) {
   const signup = mode === "signup";
   const navigate = useNavigate();
-  const [username, setUsername] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: FormEvent) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const name = normalizeUsername(username);
+    // Read straight from the form so values typed before hydration (or by a password
+    // manager / autofill) are not wiped when React attaches to the inputs.
+    const fd = new FormData(e.currentTarget);
+    const name = normalizeUsername(String(fd.get("username") ?? ""));
+    const displayName = String(fd.get("displayName") ?? "");
+    const password = String(fd.get("password") ?? "");
     const invalid = signup
       ? (usernameError(name) ??
         (displayName.trim() ? null : "Enter a display name") ??
@@ -72,8 +74,7 @@ export function AuthForm({ mode }: { mode: "signup" | "signin" }) {
           <Label htmlFor="username">Username</Label>
           <Input
             id="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            name="username"
             autoCapitalize="none"
             autoCorrect="off"
             autoComplete="username"
@@ -86,8 +87,7 @@ export function AuthForm({ mode }: { mode: "signup" | "signin" }) {
             <Label htmlFor="displayName">Display Name</Label>
             <Input
               id="displayName"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              name="displayName"
               autoComplete="name"
               maxLength={40}
               className="h-12"
@@ -98,9 +98,8 @@ export function AuthForm({ mode }: { mode: "signup" | "signin" }) {
           <Label htmlFor="password">{signup ? "Create Password" : "Password"}</Label>
           <Input
             id="password"
+            name="password"
             type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
             autoComplete={signup ? "new-password" : "current-password"}
             className="h-12"
           />

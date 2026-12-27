@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
+import { rankTrending } from "@/lib/feed";
 
 type Bucket = "videos" | "avatars";
 
@@ -30,10 +31,18 @@ export async function uploadMedia(bucket: Bucket, userId: string, file: File) {
   return path;
 }
 
+export type ProfileRow = {
+  id: string;
+  username: string;
+  display_name: string;
+  bio: string;
+  avatar_path: string | null;
+};
+
 export function useProfile(userId: string) {
   return useQuery({
     queryKey: ["profile", userId],
-    queryFn: async () => {
+    queryFn: async (): Promise<ProfileRow> => {
       const { data, error } = await supabase
         .from("profiles")
         .select("id, username, display_name, bio, avatar_path")
@@ -43,6 +52,18 @@ export function useProfile(userId: string) {
       return data;
     },
   });
+}
+
+/** Find a profile by its @username (case-insensitive). Null when no such user. */
+export async function fetchProfileByUsername(username: string): Promise<ProfileRow | null> {
+  const clean = username.replace(/^@/, "").toLowerCase();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, username, display_name, bio, avatar_path")
+    .eq("username", clean)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 export type FeedItem = {
@@ -60,12 +81,17 @@ export type FeedItem = {
   liked: boolean;
   saved: boolean;
   following: boolean;
+  createdAt: string;
 };
 
 export type FeedFilter = {
   mine?: boolean;
+  /** Videos uploaded by this creator. */
+  byUser?: string;
   following?: boolean;
   saved?: boolean;
+  /** Videos this creator liked, newest liked first. */
+  likedBy?: string;
   trending?: boolean;
   id?: string;
   search?: string;
@@ -75,33 +101,76 @@ export type FeedFilter = {
 const VIDEO_COLUMNS =
   "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, avatar_path), likes(count), comments(count), saves(count)";
 
-// Real videos first (newest first), then the demo videos. Trending sorts by views instead.
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
+
+function orderBy<T extends { id: string }>(items: T[], ids: string[]): T[] {
+  const rank = new Map(ids.map((id, index) => [id, index]));
+  return [...items].sort(
+    (a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+  );
+}
+
+function weightedForYou(items: FeedItem[]): FeedItem[] {
+  const now = Date.now();
+  return items
+    .map((item) => {
+      const ageDays = Math.max(0, (now - new Date(item.createdAt).getTime()) / 86_400_000);
+      const freshness = 1 + 2.5 * Math.exp(-ageDays / 21);
+      const engagement = 1 + Math.log1p(item.likes * 2 + item.comments * 3);
+      const weight = freshness * engagement;
+      return { item, rank: -Math.log(Math.max(Math.random(), Number.EPSILON)) / weight };
+    })
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ item }) => item);
+}
+
+// Feed loaders. Everything is newest first, except Trending (liked + viewed),
+// Liked (newest liked first), Saved (newest saved first) and For You, which is
+// mixed on the home screen so the order is stable while you interact with a video.
 export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promise<FeedItem[]> {
-  const [mine, follows, saves] = await Promise.all([
+  const [likes, follows, saves] = await Promise.all([
     supabase.from("likes").select("video_id").eq("user_id", userId),
     supabase.from("follows").select("following_id").eq("follower_id", userId),
-    supabase.from("saves").select("video_id").eq("user_id", userId),
+    supabase
+      .from("saves")
+      .select("video_id, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
   ]);
-  const failed = mine.error ?? follows.error ?? saves.error;
+  const failed = likes.error ?? follows.error ?? saves.error;
   if (failed) throw failed;
-  const liked = new Set((mine.data ?? []).map((l) => l.video_id));
+  const liked = new Set((likes.data ?? []).map((l) => l.video_id));
   const following = new Set((follows.data ?? []).map((f) => f.following_id));
-  const saved = new Set((saves.data ?? []).map((s) => s.video_id));
+  const savedOrder = (saves.data ?? []).map((s) => s.video_id);
+  const saved = new Set(savedOrder);
   if (filter.following && following.size === 0) return [];
   if (filter.saved && saved.size === 0) return [];
+
+  let likedOrder: string[] = [];
+  if (filter.likedBy) {
+    const { data, error } = await supabase
+      .from("likes")
+      .select("video_id, created_at")
+      .eq("user_id", filter.likedBy)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    likedOrder = (data ?? []).map((row) => row.video_id);
+    if (likedOrder.length === 0) return [];
+  }
 
   let query = supabase.from("videos").select(VIDEO_COLUMNS);
   if (filter.mine) query = query.eq("user_id", userId);
   if (filter.creatorId) query = query.eq("user_id", filter.creatorId);
   if (filter.following) query = query.in("user_id", [...following]);
-  if (filter.saved) query = query.in("id", [...saved]);
+  if (filter.saved) query = query.in("id", savedOrder.slice(0, 200));
+  if (filter.likedBy) query = query.in("id", likedOrder.slice(0, 200));
   if (filter.id) query = query.eq("id", filter.id);
-  if (filter.search) query = query.ilike("caption", `%${filter.search.replace(/[\\%_]/g, "\\$&")}%`);
+  if (filter.search) query = query.ilike("caption", `%${escapeLike(filter.search)}%`);
   if (filter.trending) query = query.order("views", { ascending: false });
   const videos = await query.order("created_at", { ascending: false }).order("id").limit(1000);
   if (videos.error) throw videos.error;
 
-  const items = videos.data.map((v) => ({
+  const items: FeedItem[] = videos.data.map((v) => ({
     id: v.id,
     userId: v.user_id,
     storagePath: v.storage_path,
@@ -116,6 +185,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     liked: liked.has(v.id),
     saved: saved.has(v.id),
     following: !!v.user_id && following.has(v.user_id),
+    createdAt: v.created_at,
   }));
   if (filter.trending || filter.following || filter.mine || filter.saved || filter.id || filter.search || filter.creatorId) {
     return items;
@@ -138,6 +208,8 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     .sort((a, b) => a.rank - b.rank)
     .map(({ item }) => item);
 }
+
+export type ProfileStats = { following: number; followers: number; likes: number };
 
 // Like, save and follow: the screen changes at once, then the saved result is read back.
 export function useFeedActions(userId: string) {
@@ -197,14 +269,22 @@ export function useFeedActions(userId: string) {
       if (error) throw error;
     },
     onMutate: (person) => {
+      const delta = person.following ? -1 : 1;
       patch(
         (f) => f.userId === person.userId,
         (f) => ({ ...f, following: !person.following }),
       );
       qc.setQueryData<string[]>(["following", userId], (old) =>
-        person.following
-          ? old?.filter((id) => id !== person.userId)
-          : old && [...old, person.userId],
+        person.following ? old?.filter((id) => id !== person.userId) : old && [...old, person.userId],
+      );
+      // Keep the profile counters in step with the button right away.
+      qc.setQueryData<ProfileStats>(["stats", person.userId], (old) =>
+        old ? { ...old, followers: Math.max(0, old.followers + delta) } : old,
+      );
+      qc.setQueryData<ProfileStats>(["stats", userId], (old) =>
+        old && person.userId !== userId
+          ? { ...old, following: Math.max(0, old.following + delta) }
+          : old,
       );
     },
     onSettled: refresh,
@@ -320,7 +400,7 @@ export function timeAgo(iso: string) {
 export function useProfileStats(userId: string) {
   return useQuery({
     queryKey: ["stats", userId],
-    queryFn: async () => {
+    queryFn: async (): Promise<ProfileStats> => {
       const count = { count: "exact", head: true } as const;
       const [following, followers, likes] = await Promise.all([
         supabase.from("follows").select("*", count).eq("follower_id", userId),
