@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { VideoThumb } from "@/components/VideoThumb";
 import { Input } from "@/components/ui/input";
 import { fetchFeed, searchPeople, useFeedActions, useFollowing } from "@/lib/data";
@@ -131,7 +132,7 @@ function SearchPage() {
                 <Avatar path={p.avatar_path} name={p.display_name} className="h-12 w-12 text-lg" />
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{p.display_name}</p>
-                  <p className="truncate text-sm text-muted-foreground">@{p.username}</p>
+                  <p className="flex items-center gap-1 truncate text-sm text-muted-foreground">@{p.username}{p.is_verified && <VerifiedBadge />}</p>
                 </div>
                 {p.id !== userId && (
                   <button
