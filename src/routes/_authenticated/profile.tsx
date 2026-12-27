@@ -91,7 +91,7 @@ function ProfilePage() {
           <Avatar path={profile.avatar_path} name={profile.display_name} className="h-24 w-24 text-4xl ring-2 ring-primary ring-offset-2 ring-offset-background" />
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
-            <p className="flex items-center gap-1 truncate text-muted-foreground">@{profile.username}{(profile as any).is_verified && <VerifiedBadge />}</p>
+            <p className="flex items-center gap-1 truncate text-muted-foreground">@{profile.username}{profile.is_verified && <VerifiedBadge />}</p>
             {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
           </div>
         </header>
