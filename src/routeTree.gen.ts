@@ -101,6 +101,8 @@ export interface FileRoutesByTo {
   '/post': typeof AuthenticatedPostRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/search': typeof AuthenticatedSearchRoute
+  '/owner': typeof AuthenticatedOwnerRoute
+  '/sound/$soundId': typeof AuthenticatedSoundRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
