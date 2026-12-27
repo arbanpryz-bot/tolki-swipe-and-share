@@ -95,6 +95,7 @@ export type FeedFilter = {
   trending?: boolean;
   id?: string;
   search?: string;
+  creatorId?: string;
 };
 
 const VIDEO_COLUMNS =
@@ -159,17 +160,14 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
 
   let query = supabase.from("videos").select(VIDEO_COLUMNS);
   if (filter.mine) query = query.eq("user_id", userId);
-  if (filter.byUser) query = query.eq("user_id", filter.byUser);
+  if (filter.creatorId) query = query.eq("user_id", filter.creatorId);
   if (filter.following) query = query.in("user_id", [...following]);
   if (filter.saved) query = query.in("id", savedOrder.slice(0, 200));
   if (filter.likedBy) query = query.in("id", likedOrder.slice(0, 200));
   if (filter.id) query = query.eq("id", filter.id);
   if (filter.search) query = query.ilike("caption", `%${escapeLike(filter.search)}%`);
   if (filter.trending) query = query.order("views", { ascending: false });
-  const videos = await query
-    .order("created_at", { ascending: false })
-    .order("id")
-    .limit(filter.trending ? 200 : 1000);
+  const videos = await query.order("created_at", { ascending: false }).order("id").limit(1000);
   if (videos.error) throw videos.error;
 
   const items: FeedItem[] = videos.data.map((v) => ({
@@ -189,18 +187,26 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     following: !!v.user_id && following.has(v.user_id),
     createdAt: v.created_at,
   }));
+  if (filter.trending || filter.following || filter.mine || filter.saved || filter.id || filter.search || filter.creatorId) {
+    return items;
+  }
 
-  if (filter.trending) return rankTrending(items);
-  if (filter.likedBy) return orderBy(items, likedOrder);
-  if (filter.saved) return orderBy(items, savedOrder);
-
-  const newest = [...items].sort(
-    (a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
-  );
-  // For one creator or the Following feed every item is real; otherwise demo
-  // placeholders come after real uploads.
-  const specific = filter.mine || filter.following || filter.byUser;
-  return specific ? newest : weightedForYou(newest);
+  // Weighted random ordering for For You: newer and engaging videos are more likely,
+  // while every fetched video (including older uploads) remains eligible.
+  const now = Date.now();
+  return items
+    .map((item) => {
+      const raw = videos.data.find((video) => video.id === item.id);
+      const ageDays = raw?.created_at
+        ? Math.max(0, (now - new Date(raw.created_at).getTime()) / 86_400_000)
+        : 365;
+      const freshness = 1 + 2.5 * Math.exp(-ageDays / 21);
+      const engagement = 1 + Math.log1p(item.likes * 2 + item.comments * 3);
+      const weight = freshness * engagement;
+      return { item, rank: -Math.log(Math.max(Math.random(), Number.EPSILON)) / weight };
+    })
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ item }) => item);
 }
 
 export type ProfileStats = { following: number; followers: number; likes: number };
