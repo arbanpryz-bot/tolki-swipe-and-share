@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { fetchInbox, timeAgo } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/inbox")({
@@ -36,7 +37,7 @@ function InboxPage() {
             <>
               <Avatar path={item.avatarPath} name={item.username} className="h-11 w-11" />
               <p className="min-w-0 break-words text-sm">
-                <span className="font-semibold">@{item.username}</span> {item.text}
+                <span className="inline-flex items-center gap-1 font-semibold">@{item.username}{item.verified && <VerifiedBadge className="h-3.5 w-3.5 text-sky-400" />}</span> {item.text}
               </p>
               <span className="text-xs text-muted-foreground">{timeAgo(item.at)}</span>
             </>
