@@ -1,19 +1,20 @@
--- TOLKI: Original Audio + Owner Mode schema additions
--- Safe to run repeatedly. This migration does not create, replace, or drop
--- the existing public.profiles or public.videos tables, and does not delete data.
+-- TOLKI: additive schema for Original Audio + Owner Mode
+-- Target: existing Lovable Cloud public.profiles and public.videos tables.
+-- Safe to run repeatedly. Never creates, replaces, or drops profiles/videos.
+-- No existing rows or media files are deleted.
 
--- Existing Lovable Cloud profiles table: add only Owner Mode flags.
+-- Owner Mode profile flags expected by src/lib/owner.server.ts and data.ts.
 alter table public.profiles
   add column if not exists is_verified boolean not null default false,
   add column if not exists is_banned boolean not null default false;
 
--- Existing Lovable Cloud videos table: add only Original Audio / moderation fields.
+-- Original Audio attribution and Owner Mode moderation fields expected by data.ts.
 alter table public.videos
   add column if not exists sound_source_video_id uuid,
   add column if not exists sound_name text,
   add column if not exists removed_at timestamptz;
 
--- Add the self-reference only if it is not already present.
+-- A remix points to the original video. Add the FK only once.
 do $$
 begin
   if not exists (
@@ -32,13 +33,13 @@ end
 $$;
 
 create index if not exists videos_sound_source_idx
-  on public.videos(sound_source_video_id);
+  on public.videos (sound_source_video_id);
 
 create index if not exists videos_public_created_idx
-  on public.videos(created_at desc)
+  on public.videos (created_at desc)
   where removed_at is null;
 
--- Owner sessions are server-managed and inaccessible to browser roles.
+-- Server-only owner sessions. The application accesses these with supabaseAdmin.
 create table if not exists public.owner_sessions (
   user_id uuid primary key references auth.users(id) on delete cascade,
   session_id uuid not null,
@@ -47,10 +48,10 @@ create table if not exists public.owner_sessions (
 );
 
 alter table public.owner_sessions enable row level security;
-revoke all on public.owner_sessions from anon, authenticated;
-grant all on public.owner_sessions to service_role;
+revoke all on table public.owner_sessions from anon, authenticated;
+grant all on table public.owner_sessions to service_role;
 
--- Failed owner-code attempts and temporary lockouts are server-managed.
+-- Server-only failed-code counters and temporary lockouts.
 create table if not exists public.owner_login_attempts (
   user_id uuid primary key references auth.users(id) on delete cascade,
   failed_attempts integer not null default 0,
@@ -59,12 +60,12 @@ create table if not exists public.owner_login_attempts (
 );
 
 alter table public.owner_login_attempts enable row level security;
-revoke all on public.owner_login_attempts from anon, authenticated;
-grant all on public.owner_login_attempts to service_role;
+revoke all on table public.owner_login_attempts from anon, authenticated;
+grant all on table public.owner_login_attempts to service_role;
 
--- Prevent browser clients from changing moderation/audio ownership fields.
+-- Keep moderation/audio ownership fields writable only by trusted server code.
 revoke update (is_verified, is_banned)
-  on public.profiles from anon, authenticated;
+  on table public.profiles from anon, authenticated;
 
 revoke update (removed_at, sound_source_video_id, sound_name)
-  on public.videos from anon, authenticated;
+  on table public.videos from anon, authenticated;
