@@ -393,7 +393,7 @@ function VideoCard({
                   thumbnailSaved.current = true;
                   void new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.78)).then(async (blob) => {
                     if (!blob) return;
-                    const path = `${currentUserId}/thumbnails/${item.id}-legacy.jpg`;
+                    const path = `${currentUserId}/thumbnails/${item.id}-${crypto.randomUUID()}.jpg`;
                     const { error: uploadError } = await supabase.storage.from("videos").upload(path, blob, {
                       contentType: "image/jpeg", upsert: true,
                     });
