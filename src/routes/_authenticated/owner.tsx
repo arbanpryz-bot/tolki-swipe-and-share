@@ -49,7 +49,7 @@ function OwnerPage() {
 
   const usernameById = new Map((data.data?.users ?? []).map((user) => [user.id, user.username]));
   if (data.isLoading) return <main className="min-h-full bg-black p-4 text-white"><LoadingIndicator label="Checking owner access" /></main>;
-  if (data.isError) return null;
+  if (data.isError) return <main className="min-h-full bg-black p-4 text-white"><p role="alert" className="break-words rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-300">Owner dashboard failed: {getErrorMessage(data.error)}</p><Link to="/home" className="mt-6 block text-center text-sm text-zinc-400">Back to TOLKI</Link></main>;
 
   return (
     <main className="min-h-full bg-black p-4 text-white">
