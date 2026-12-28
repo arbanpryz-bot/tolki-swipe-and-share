@@ -38,7 +38,8 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
-  const [paused, setPaused] = useState(false);\n  const [buffering, setBuffering] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const [buffering, setBuffering] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hearts, setHearts] = useState<TapHeart[]>([]);
