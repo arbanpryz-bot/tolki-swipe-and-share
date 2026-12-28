@@ -266,10 +266,9 @@ function VideoCard({
   const soundOwnerDisplayName = soundSource.data?.profiles?.display_name ?? item.displayName;
   const signed = useMediaUrl("videos", item.storagePath);
   const storedThumbnail = useMediaUrl("videos", item.thumbnailPath);
-  const avatarSigned = useMediaUrl("avatars", item.avatarPath);
   const src = item.videoUrl ?? signed;
   const [thumbnail, setThumbnail] = useState<string | null>(() => videoFrameCache.get(item.id) ?? null);
-  const poster = storedThumbnail ?? thumbnail ?? avatarSigned ?? undefined;
+  // Never use a creator avatar as a video poster. Keep the saved/frozen video frame instead.
   const [showPoster, setShowPoster] = useState(true);
   const frameCallback = useRef<number | null>(null);
   const thumbnailSaved = useRef(false);
@@ -480,7 +479,7 @@ function VideoCard({
         className="absolute inset-0 z-[3] h-full w-full bg-transparent object-cover"
       />
       <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 z-[4] overflow-hidden", showPoster ? "visible opacity-100" : "invisible opacity-0")}>
-        {poster ? <img src={poster} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-800 via-slate-900 to-neutral-800"><Avatar path={item.avatarPath} name={item.username} className="h-28 w-28 border-2 border-white/70 text-4xl" /></div>}
+        {poster ? <img src={poster} alt="" className="h-full w-full object-cover" /> : <div className="h-full w-full bg-gradient-to-br from-slate-800 via-slate-900 to-neutral-800" />}
       </div>
       {buffering && active && src && <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-transparent" aria-label="Loading video" role="status"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
       {item.soundSourceVideoId && soundUrl && <audio ref={audio} src={soundUrl} preload="auto" />}
