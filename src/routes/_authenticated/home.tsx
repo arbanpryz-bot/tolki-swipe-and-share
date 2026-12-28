@@ -275,6 +275,10 @@ function VideoCard({
   const counted = useRef(false);
 
   useEffect(() => {
+    if (src && !videoFrameCache.has(item.id)) setBuffering(true);
+  }, [src, item.id]);
+
+  useEffect(() => {
     const el = video.current;
     if (!el || !src) return;
     el.volume = Math.max(0, Math.min(1, item.originalVolume));
