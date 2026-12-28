@@ -30,7 +30,11 @@ export async function moderateOwner(
   targetId: string,
   value: boolean,
 ) {
-  if (!targetId || targetId === userId) throw new Error("You cannot delete or moderate your own owner account.");
+  // The owner may verify or unverify their own profile. Self-ban and
+  // self-deletion remain blocked as a safety protection.
+  if (!targetId || (targetId === userId && (action === "ban" || action === "delete-user"))) {
+    throw new Error("You cannot ban or delete your own owner account.");
+  }
 
   if (action === "verify" || action === "ban") {
     // Direct table update; targetId is the selected user's profiles.id.
