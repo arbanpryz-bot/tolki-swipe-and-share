@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { Avatar } from "@/components/Avatar";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { fetchInbox, timeAgo } from "@/lib/data";
 
@@ -20,7 +21,7 @@ function InboxPage() {
   return (
     <div className="p-4">
       <h1 className="text-2xl font-bold">Inbox</h1>
-      {isLoading && <p className="py-12 text-center text-sm text-muted-foreground">Loading…</p>}
+      {isLoading && <LoadingIndicator label="Loading inbox" />}
       {isError && (
         <p className="py-12 text-center text-sm text-muted-foreground">
           Could not load your activity. Check your connection and open Inbox again.
