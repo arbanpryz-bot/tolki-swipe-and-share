@@ -38,7 +38,7 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(false);\n  const [buffering, setBuffering] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hearts, setHearts] = useState<TapHeart[]>([]);
@@ -157,7 +157,7 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
         onClick={tap}
         className="absolute inset-0 grid place-items-center"
       >
-        {paused && <Play className="h-20 w-20 fill-white/70 text-white/70" />}
+        {paused && <Play className="h-8 w-8 fill-white text-white drop-shadow-lg" />}
       </button>
       <div className="absolute inset-x-4 bottom-1 z-20 pr-16 text-white drop-shadow-[0_1px_2px_black]">
         <div className="mb-1 flex justify-between text-[11px] font-medium tabular-nums">
