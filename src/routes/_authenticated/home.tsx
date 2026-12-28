@@ -299,22 +299,8 @@ function VideoCard({
   }
 
   function revealVideoAfterFrame(el: HTMLVideoElement) {
-    // `playing` can fire before the first decoded frame is painted. Keep the
-    // poster above the video until a real frame at a positive timestamp exists.
-    if (el.currentTime <= 0 || el.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
-    if (typeof el.requestVideoFrameCallback === "function") {
-      if (frameCallback.current !== null) return;
-      frameCallback.current = el.requestVideoFrameCallback((_now, metadata) => {
-        frameCallback.current = null;
-        if (el.currentTime > 0 && metadata.mediaTime > 0 && !el.paused && !el.ended) {
-          setBuffering(false);
-          setShowPoster(false);
-        }
-      });
-      return;
-    }
-    // Fallback for browsers without requestVideoFrameCallback.
-    if (el.currentTime > 0 && !el.paused && !el.ended) {
+    // Do not leave the frozen poster or spinner covering a decoded video.
+    if (el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       setBuffering(false);
       setShowPoster(false);
     }
@@ -397,10 +383,16 @@ function VideoCard({
         poster={poster}
         onWaiting={holdPoster}
         onStalled={holdPoster}
-        onCanPlay={() => { /* Keep poster visible until a frame is actually rendered. */ }}
+        onCanPlay={(e) => {
+          if (e.currentTarget.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+            setBuffering(false);
+            setShowPoster(false);
+          }
+        }}
         onPlaying={(e) => revealVideoAfterFrame(e.currentTarget)}
         onLoadedData={(e) => {
           setBuffering(false);
+          setShowPoster(false);
           if (!videoFrameCache.has(item.id)) {
             try {
               const frame = e.currentTarget;
@@ -436,7 +428,7 @@ function VideoCard({
             }
           }
         }}
-        onError={() => { holdPoster(); setBuffering(false); }}
+        onError={() => { setBuffering(false); setShowPoster(false); }}
         loop
         playsInline
         muted={muted}
