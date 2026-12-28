@@ -26,7 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { compact, fetchFeed, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-type HomeSearch = { tab?: "following"; v?: string };
+type HomeSearch = { tab?: "following"; v?: string };\nconst EMPTY_FEED: FeedItem[] = [];
 
 export const Route = createFileRoute("/_authenticated/home")({
   validateSearch: (search: Record<string, unknown>): HomeSearch => ({
@@ -68,7 +68,7 @@ function HomePage() {
     queryFn: () => fetchFeed(userId, openId ? { id: openId } : {}),
   });
   const isLoading = list.isLoading || opened.isLoading;
-  const first = openId ? (opened.data ?? []) : [];
+  const first = openId ? (opened.data ?? EMPTY_FEED) : EMPTY_FEED;
   const feed = useMemo(
     () => isLoading ? [] : [...first, ...(list.data ?? []).filter((f) => f.id !== first[0]?.id)],
     [isLoading, first, list.data],
