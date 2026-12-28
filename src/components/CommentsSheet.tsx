@@ -143,30 +143,46 @@ export function CommentsSheet({ videoId, userId, commentCount, onClose }: Props)
       if (!data?.id) throw new Error("The database did not confirm that your comment was saved.");
       return data;
     },
-    onSuccess: async (savedComment, variables) => {
+    onSuccess: (savedComment, variables) => {
+      const wasEditing = Boolean(editing);
       setText("");
       setEditing(null);
       setReplyParent(null);
       if (variables.parentId) setExpanded((old) => new Set(old).add(variables.parentId!));
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("id, username, avatar_path, is_verified")
-        .eq("id", savedComment.user_id)
-        .maybeSingle();
+
+      // Render the database-confirmed comment immediately; profile decoration loads in the background.
       const confirmedComment = {
         ...savedComment,
         parent_comment_id: savedComment.parent_comment_id ?? null,
-        profiles: profile ?? null,
+        profiles: null,
         comment_likes: [],
       };
-      qc.setQueryData(["comments", videoId], (old: typeof comments | undefined) => {
+      qc.setQueryData([ "comments", videoId ], (old: typeof comments | undefined) => {
         if (!old) return [confirmedComment] as typeof comments;
         const index = old.findIndex((item) => item.id === confirmedComment.id);
         if (index >= 0) return old.map((item) => item.id === confirmedComment.id ? confirmedComment : item);
         return [...old, confirmedComment] as typeof comments;
       });
-      await qc.invalidateQueries({ queryKey: ["comments", videoId] });
-      await qc.invalidateQueries({ queryKey: ["feed"] });
+
+      if (!wasEditing) {
+        qc.setQueriesData<Array<{ id: string; comments: number }>>({ queryKey: ["feed"] }, (old) =>
+          old?.map((item) => item.id === videoId ? { ...item, comments: item.comments + 1 } : item),
+        );
+      }
+      toast.success(wasEditing ? "Comment updated" : "Comment posted");
+
+      void supabase.from("profiles")
+        .select("id, username, avatar_path, is_verified")
+        .eq("id", savedComment.user_id)
+        .maybeSingle()
+        .then(({ data: profile }) => {
+          if (!profile) return;
+          qc.setQueryData([ "comments", videoId ], (old: typeof comments | undefined) =>
+            old?.map((item) => item.id === savedComment.id ? { ...item, profiles: profile } : item),
+          );
+        });
+      void qc.invalidateQueries({ queryKey: ["comments", videoId] });
+      void qc.invalidateQueries({ queryKey: ["feed"] });
     },
     onError,
   });
