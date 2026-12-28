@@ -318,20 +318,17 @@ function InboxPage() {
           {!isLoading && activities.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Likes, comments and replies will appear here.</p>}
           <ul className="mt-4 space-y-4">
             {activities.map((item) => {
-              const row = (
-                <>
-                  <Avatar path={item.avatarPath} name={item.username} className="h-11 w-11" />
-                  <p className="min-w-0 flex-1 break-words text-sm">
-                    <span className="inline-flex items-center gap-1 font-semibold">@{item.username}{item.verified && <VerifiedBadge />}</span> {item.text}
-                    <span className="ml-1 text-xs text-muted-foreground">{timeAgo(item.at)}</span>
-                  </p>
-                  {item.videoId && activityVideos.find((video) => video.id === item.videoId) && <div className="h-14 w-10 overflow-hidden rounded"><VideoThumb item={activityVideos.find((video) => video.id === item.videoId)!} /></div>}
-                </>
-              );
-              const layout = "flex items-center gap-3";
+              const video = activityVideos.find((candidate) => candidate.id === item.videoId);
               return (
-                <li key={item.key}>
-                  {item.videoId ? <Link to="/home" search={{ v: item.videoId }} className={layout}>{row}</Link> : <div className={layout}>{row}</div>}
+                <li key={item.key} className="flex items-center gap-3">
+                  <Link to="/profile" search={{ user: item.userId }} className="flex min-w-0 flex-1 items-center gap-3">
+                    <Avatar path={item.avatarPath} name={item.username} className="h-11 w-11" />
+                    <p className="min-w-0 flex-1 break-words text-sm">
+                      <span className="inline-flex items-center gap-1 font-semibold">@{item.username}{item.verified && <VerifiedBadge />}</span> {item.text}
+                      <span className="ml-1 text-xs text-muted-foreground">{timeAgo(item.at)}</span>
+                    </p>
+                  </Link>
+                  {video && <div className="h-14 w-10 shrink-0 overflow-hidden rounded"><VideoThumb item={video} /></div>}
                 </li>
               );
             })}
