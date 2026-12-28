@@ -107,8 +107,11 @@ export type FeedFilter = {
   ids?: string[];
 };
 
+// Optional composer columns may not exist until the new Supabase migration is applied.
 const VIDEO_COLUMNS =
   "id, user_id, storage_path, video_url, demo_username, caption, sound_source_video_id, sound_name, filter_name, original_volume, music_volume, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)";
+const LEGACY_VIDEO_COLUMNS =
+  "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)";
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
@@ -177,8 +180,26 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
   if (filter.ids) query = filter.ids.length ? query.in("id", filter.ids) : query.eq("id", "00000000-0000-0000-0000-000000000000");
   if (filter.search) query = query.ilike("caption", `%${escapeLike(filter.search)}%`);
   if (filter.trending) query = query.order("views", { ascending: false });
-  const videos = await query.order("created_at", { ascending: false }).order("id").limit(1000);
-  if (videos.error) throw videos.error;
+  // If optional post-composer columns are not installed yet, retry using the
+  // original video schema so existing For You and Following feeds still load.
+  let videos = await query.select(VIDEO_COLUMNS).order("created_at", { ascending: false }).order("id").limit(1000);
+  if (videos.error) {
+    const message = `${videos.error.message ?? ""} ${videos.error.details ?? ""}`;
+    const missingComposerColumn = /sound_source_video_id|sound_name|filter_name|original_volume|music_volume/i.test(message) || videos.error.code === "42703" || videos.error.code === "PGRST204";
+    if (!missingComposerColumn) throw videos.error;
+    let legacyQuery = supabase.from("videos").select(LEGACY_VIDEO_COLUMNS);
+    if (filter.mine) legacyQuery = legacyQuery.eq("user_id", userId);
+    if (filter.creatorId) legacyQuery = legacyQuery.eq("user_id", filter.creatorId);
+    if (filter.following) legacyQuery = legacyQuery.in("user_id", [...following]);
+    if (filter.saved) legacyQuery = legacyQuery.in("id", savedOrder.slice(0, 200));
+    if (filter.likedBy) legacyQuery = legacyQuery.in("id", likedOrder.slice(0, 200));
+    if (filter.id) legacyQuery = legacyQuery.eq("id", filter.id);
+    if (filter.ids) legacyQuery = filter.ids.length ? legacyQuery.in("id", filter.ids) : legacyQuery.eq("id", "00000000-0000-0000-0000-000000000000");
+    if (filter.search) legacyQuery = legacyQuery.ilike("caption", `%${escapeLike(filter.search)}%`);
+    if (filter.trending) legacyQuery = legacyQuery.order("views", { ascending: false });
+    videos = await legacyQuery.order("created_at", { ascending: false }).order("id").limit(1000);
+    if (videos.error) throw videos.error;
+  }
 
   const items: FeedItem[] = videos.data.map((v) => ({
     id: v.id,
