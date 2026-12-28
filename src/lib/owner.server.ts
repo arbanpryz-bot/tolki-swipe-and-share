@@ -26,7 +26,7 @@ export async function moderateOwner(
   if (action === "verify" || action === "ban") {
     const column = action === "verify" ? "is_verified" : "is_banned";
     const { error } = await db.from("profiles").update({ [column]: value }).eq("id", targetId);
-    if (error) throw error;
+    if (error) throw new Error(`${error.message}${error.code ? ` (code: ${error.code})` : ""}`);
   } else if (action === "remove-video") {
     const { error } = await db.from("videos").delete().eq("id", targetId);
     if (error) throw error;
