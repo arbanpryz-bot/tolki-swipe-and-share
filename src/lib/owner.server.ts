@@ -1,5 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+function supabaseErrorMessage(error: { message: string; code?: string; details?: string; hint?: string }) {
+  return [
+    error.message,
+    error.code ? `code: ${error.code}` : null,
+    error.details ? `details: ${error.details}` : null,
+    error.hint ? `hint: ${error.hint}` : null,
+  ].filter(Boolean).join(" — ");
+}
+
 // Uses the signed-in user's normal publishable key + JWT. RLS grants owner
 // access only when auth.uid() belongs to the profile whose username is "arbanpryz".
 export async function getOwnerOverview(db: SupabaseClient) {
@@ -8,8 +17,8 @@ export async function getOwnerOverview(db: SupabaseClient) {
     db.from("videos").select("id,user_id,caption,created_at,removed_at").order("created_at", { ascending: false }).limit(200),
   ]);
 
-  if (profiles.error) throw profiles.error;
-  if (videos.error) throw videos.error;
+  if (profiles.error) throw new Error(supabaseErrorMessage(profiles.error));
+  if (videos.error) throw new Error(supabaseErrorMessage(videos.error));
 
   return { users: profiles.data ?? [], videos: videos.data ?? [] };
 }
@@ -24,15 +33,24 @@ export async function moderateOwner(
   if (!targetId || targetId === userId) throw new Error("You cannot delete or moderate your own owner account.");
 
   if (action === "verify" || action === "ban") {
+    // Direct table update; targetId is the selected user's profiles.id.
     const column = action === "verify" ? "is_verified" : "is_banned";
-    const { error } = await db.from("profiles").update({ [column]: value }).eq("id", targetId);
-    if (error) throw new Error(`${error.message}${error.code ? ` (code: ${error.code})` : ""}`);
+    const { data, error } = await db
+      .from("profiles")
+      .update({ [column]: value })
+      .eq("id", targetId)
+      .select("id");
+
+    if (error) throw new Error(supabaseErrorMessage(error));
+    if (!data || data.length === 0) {
+      throw new Error("0 rows updated - policy blocked (or the selected profile ID does not exist).");
+    }
   } else if (action === "remove-video") {
     const { error } = await db.from("videos").delete().eq("id", targetId);
-    if (error) throw error;
+    if (error) throw new Error(supabaseErrorMessage(error));
   } else if (action === "delete-user") {
     const { error } = await db.from("profiles").delete().eq("id", targetId);
-    if (error) throw error;
+    if (error) throw new Error(supabaseErrorMessage(error));
   } else {
     throw new Error("Unsupported moderation action");
   }
