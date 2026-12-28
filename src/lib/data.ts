@@ -104,6 +104,7 @@ export type FeedFilter = {
   id?: string;
   search?: string;
   creatorId?: string;
+  ids?: string[];
 };
 
 const VIDEO_COLUMNS =
@@ -173,6 +174,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
   if (filter.saved) query = query.in("id", savedOrder.slice(0, 200));
   if (filter.likedBy) query = query.in("id", likedOrder.slice(0, 200));
   if (filter.id) query = query.eq("id", filter.id);
+  if (filter.ids) query = filter.ids.length ? query.in("id", filter.ids) : query.eq("id", "00000000-0000-0000-0000-000000000000");
   if (filter.search) query = query.ilike("caption", `%${escapeLike(filter.search)}%`);
   if (filter.trending) query = query.order("views", { ascending: false });
   const videos = await query.order("created_at", { ascending: false }).order("id").limit(1000);
@@ -202,7 +204,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     following: !!v.user_id && following.has(v.user_id),
     createdAt: v.created_at,
   }));
-  if (filter.trending || filter.following || filter.mine || filter.saved || filter.id || filter.search || filter.creatorId) {
+  if (filter.trending || filter.following || filter.mine || filter.saved || filter.id || filter.search || filter.creatorId || filter.ids) {
     return items;
   }
 
