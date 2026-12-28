@@ -268,6 +268,7 @@ function VideoCard({
   const counted = useRef(false);
 
   useEffect(() => {
+    setBuffering(true);
     const el = video.current;
     if (!el || !src) return;
     el.volume = Math.max(0, Math.min(1, item.originalVolume));
@@ -351,6 +352,10 @@ function VideoCard({
       <video
         ref={video}
         src={src}
+        onWaiting={() => setBuffering(true)}
+        onCanPlay={() => setBuffering(false)}
+        onPlaying={() => setBuffering(false)}
+        onError={() => setBuffering(false)}
         loop
         playsInline
         muted={muted}
@@ -363,8 +368,9 @@ function VideoCard({
           if (audio.current && item.soundSourceVideoId && Math.abs(audio.current.currentTime - time) > 0.8) audio.current.currentTime = time;
         }}
         style={{ filter: filterCss(item.filterName) }}
-        className="h-full w-full object-cover"
+        className="h-full w-full bg-black object-cover"
       />
+      {buffering && active && src && <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-black" aria-label="Loading video" role="status"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
       {item.soundSourceVideoId && soundUrl && <audio ref={audio} src={soundUrl} preload="auto" />}
       <button
         type="button"
