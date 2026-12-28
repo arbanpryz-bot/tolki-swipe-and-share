@@ -162,7 +162,8 @@ function PostPage() {
   }
   async function postNow() {
     if(!file) return;
-    const payload={file,userId,caption:caption.trim(),soundId,filter:filter.toLowerCase().replace(/[^a-z]+/g,"_"),originalVolume,musicVolume,taggedUserIds:tagged.map(p=>p.id),hashtags};
+    const finalCaption=[caption.trim(),...tagged.map(person=>`@${person.username}`)].filter(Boolean).join(" ");
+    const payload={file,userId,caption:finalCaption,soundId,filter:filter.toLowerCase().replace(/[^a-z]+/g,"_"),originalVolume,musicVolume,taggedUserIds:tagged.map(p=>p.id),hashtags};
     void startPostUpload(payload).then(async () => { await qc.invalidateQueries({queryKey:["feed"]}); }).catch(() => undefined);
     await navigate({to:"/home",search:{}});
   }
