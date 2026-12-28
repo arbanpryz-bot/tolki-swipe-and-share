@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 
 import { Avatar } from "@/components/Avatar";
+import { CaptionText } from "@/components/CaptionText";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { CommentsSheet } from "@/components/CommentsSheet";
 import { ShareSheet } from "@/components/ShareSheet";
@@ -202,7 +203,7 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
         ) : (
           <p className="truncate font-semibold">@{item.username}</p>
         )}
-        {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
+        {item.caption && <p className="mt-1 break-words text-sm"><CaptionText text={item.caption}/></p>}
         <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1.5 text-xs"><span>♪</span><span className="truncate">Original audio · @{item.username}</span></Link>
       </div>
       <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} aria-label="Open original sound" className="absolute bottom-24 right-3 z-10 rounded-full border-2 border-white bg-black p-1"><Avatar path={item.avatarPath} name={item.username} className={`h-11 w-11 border border-white ${active && !paused ? "animate-spin" : ""}`} /></Link>
