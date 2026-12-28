@@ -181,6 +181,7 @@ function HomePage() {
           <VideoCard
             key={item.id}
             item={item}
+            currentUserId={userId}
             preload={index > feed.findIndex((entry) => entry.id === activeId) && index <= feed.findIndex((entry) => entry.id === activeId) + 2}
             active={item.id === activeId}
             muted={muted}
@@ -224,6 +225,7 @@ function HomePage() {
 
 type CardProps = {
   item: FeedItem;
+  currentUserId: string;
   active: boolean;
   preload: boolean;
   muted: boolean;
@@ -238,6 +240,7 @@ type TapHeart = { key: number; x: number; y: number };
 
 function VideoCard({
   item,
+  currentUserId,
   active,
   preload,
   muted,
@@ -262,10 +265,14 @@ function VideoCard({
   const soundUrl = soundSource.data?.video_url ?? soundStorageUrl;
   const soundOwnerDisplayName = soundSource.data?.profiles?.display_name ?? item.displayName;
   const signed = useMediaUrl("videos", item.storagePath);
+  const storedThumbnail = useMediaUrl("videos", item.thumbnailPath);
   const avatarSigned = useMediaUrl("avatars", item.avatarPath);
   const src = item.videoUrl ?? signed;
   const [thumbnail, setThumbnail] = useState<string | null>(() => videoFrameCache.get(item.id) ?? null);
-  const poster = thumbnail ?? avatarSigned ?? undefined;
+  const poster = storedThumbnail ?? thumbnail ?? avatarSigned ?? undefined;
+  const [showPoster, setShowPoster] = useState(true);
+  const thumbnailSaved = useRef(false);
+  const lastFrameSecond = useRef(-1);
   const [paused, setPaused] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -275,8 +282,9 @@ function VideoCard({
   const counted = useRef(false);
 
   useEffect(() => {
-    if (src && !videoFrameCache.has(item.id)) setBuffering(true);
-  }, [src, item.id]);
+    setShowPoster(true);
+    if (src && !storedThumbnail && !videoFrameCache.has(item.id)) setBuffering(true);
+  }, [src, storedThumbnail, item.id]);
 
   useEffect(() => {
     const el = video.current;
@@ -363,27 +371,48 @@ function VideoCard({
         ref={video}
         src={src}
         poster={poster}
-        onWaiting={() => setBuffering(true)}
+        onWaiting={() => { setBuffering(true); setShowPoster(true); }}
+        onStalled={() => { setBuffering(true); setShowPoster(true); }}
         onCanPlay={() => setBuffering(false)}
-        onPlaying={() => setBuffering(false)}
+        onPlaying={() => { setBuffering(false); setShowPoster(false); }}
         onLoadedData={(e) => {
           setBuffering(false);
           if (!videoFrameCache.has(item.id)) {
             try {
               const frame = e.currentTarget;
               const canvas = document.createElement("canvas");
-              canvas.width = Math.min(frame.videoWidth || 480, 480);
+              canvas.width = Math.min(frame.videoWidth || 480, 640);
               canvas.height = Math.round(canvas.width * (frame.videoHeight || 854) / (frame.videoWidth || 480));
-              canvas.getContext("2d")?.drawImage(frame, 0, 0, canvas.width, canvas.height);
-              const image = canvas.toDataURL("image/jpeg", 0.72);
-              videoFrameCache.set(item.id, image);
-              setThumbnail(image);
+              const context = canvas.getContext("2d");
+              if (context) {
+                context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+                const image = canvas.toDataURL("image/jpeg", 0.78);
+                videoFrameCache.set(item.id, image);
+                setThumbnail(image);
+                if (!item.thumbnailPath && item.userId === currentUserId && !thumbnailSaved.current) {
+                  thumbnailSaved.current = true;
+                  void new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.78)).then(async (blob) => {
+                    if (!blob) return;
+                    const path = `${currentUserId}/thumbnails/${item.id}-legacy.jpg`;
+                    const { error: uploadError } = await supabase.storage.from("videos").upload(path, blob, {
+                      contentType: "image/jpeg", upsert: true,
+                    });
+                    if (uploadError) throw uploadError;
+                    const { error: saveError } = await supabase.from("videos")
+                      .update({ thumbnail_path: path }).eq("id", item.id).eq("user_id", currentUserId);
+                    if (saveError) throw saveError;
+                  }).catch((error) => {
+                    thumbnailSaved.current = false;
+                    console.warn("[TOLKI video] legacy thumbnail backfill failed", item.id, error);
+                  });
+                }
+              }
             } catch (error) {
               console.warn("[TOLKI video] first-frame thumbnail capture failed", item.id, error);
             }
           }
         }}
-        onError={() => setBuffering(false)}
+        onError={() => { setBuffering(false); setShowPoster(true); }}
         loop
         playsInline
         muted={muted}
@@ -393,11 +422,28 @@ function VideoCard({
         onTimeUpdate={(e) => {
           const time = e.currentTarget.currentTime;
           setCurrentTime(time);
+          if (Math.floor(time) !== lastFrameSecond.current && e.currentTarget.readyState >= 2) {
+            lastFrameSecond.current = Math.floor(time);
+            try {
+              const frame = e.currentTarget;
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.min(frame.videoWidth || 480, 480);
+              canvas.height = Math.round(canvas.width * (frame.videoHeight || 854) / (frame.videoWidth || 480));
+              const context = canvas.getContext("2d");
+              if (context) {
+                context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+                const image = canvas.toDataURL("image/jpeg", 0.68);
+                videoFrameCache.set(item.id, image);
+                setThumbnail(image);
+              }
+            } catch { /* A cross-origin video may not allow frame capture. */ }
+          }
           if (audio.current && item.soundSourceVideoId && Math.abs(audio.current.currentTime - time) > 0.8) audio.current.currentTime = time;
         }}
         style={{ filter: filterCss(item.filterName) }}
         className="absolute inset-0 h-full w-full bg-transparent object-cover"
       />
+      {poster && <img src={poster} alt="" aria-hidden="true" className={cn("pointer-events-none absolute inset-0 z-[4] h-full w-full object-cover transition-opacity duration-300", showPoster ? "opacity-100" : "opacity-0")} />}
       {buffering && active && src && <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-transparent" aria-label="Loading video" role="status"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
       {item.soundSourceVideoId && soundUrl && <audio ref={audio} src={soundUrl} preload="auto" />}
       <button
