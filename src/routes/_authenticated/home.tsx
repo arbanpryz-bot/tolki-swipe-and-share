@@ -12,7 +12,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
@@ -279,7 +279,6 @@ function VideoCard({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hearts, setHearts] = useState<TapHeart[]>([]);
-  const tapTimer = useRef<number | null>(null);
   const counted = useRef(false);
 
   useEffect(() => {
