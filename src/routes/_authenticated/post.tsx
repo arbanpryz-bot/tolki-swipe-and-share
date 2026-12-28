@@ -93,7 +93,7 @@ function PostPage() {
 
   useEffect(() => () => stopCamera(), []);
   function stopCamera() {
-    recorderRef.current?.stop();
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
   }
