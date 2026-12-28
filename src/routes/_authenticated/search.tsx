@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/Avatar";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { VideoThumb } from "@/components/VideoThumb";
 import { Input } from "@/components/ui/input";
@@ -102,7 +103,7 @@ function SearchPage() {
       </div>
 
       {active.isLoading && (
-        <p className="py-12 text-center text-sm text-muted-foreground">Searching…</p>
+        <LoadingIndicator label="Searching" />
       )}
       {active.isError && (
         <p className="py-12 text-center text-sm text-muted-foreground">
