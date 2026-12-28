@@ -20,6 +20,7 @@ import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { CommentsSheet } from "@/components/CommentsSheet";
 import { Logo } from "@/components/Logo";
+import { UploadProgressBanner } from "@/components/UploadProgressBanner";
 import { supabase } from "@/integrations/supabase/client";
 import { compact, fetchFeed, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
@@ -146,6 +147,7 @@ function HomePage() {
           </Link>
         </div>
       </div>
+      <UploadProgressBanner />
       <div
         key={view}
         ref={scroller}
