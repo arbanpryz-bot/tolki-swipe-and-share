@@ -3,12 +3,13 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { getOwnerOverview, moderateOwner } from "./owner.server";
 
-// The owner link is checked by the page router only. Dashboard API requests
-// use the app's existing authenticated Supabase session and need no owner code.
+// TanStack Start registers this as a server function (not a hand-written
+// /api/owner URL). It uses the framework's generated server-function endpoint.
+// No owner code/password/token is checked by this API.
 export const loadOwnerOverview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({}).parse(d))
-  .handler(({ context }) => getOwnerOverview(context.supabase));
+  .handler(() => getOwnerOverview());
 
 export const ownerModerate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -18,5 +19,5 @@ export const ownerModerate = createServerFn({ method: "POST" })
     value: z.boolean(),
   }).parse(d))
   .handler(({ data, context }) =>
-    moderateOwner(context.supabase, context.userId, data.action, data.targetId, data.value)
+    moderateOwner(context.userId, data.action, data.targetId, data.value)
   );
