@@ -107,7 +107,7 @@ function HomePage() {
 
   return (
     <div className="relative h-full bg-black">
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center bg-linear-to-b from-black/70 to-transparent px-3 py-3">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-30 grid grid-cols-[2.5rem_minmax(0,1fr)_5.5rem] items-center bg-linear-to-b from-black/70 to-transparent px-3 py-3">
         <Logo className="h-7 w-7 text-primary" />
         <div className="pointer-events-auto flex justify-center gap-5">
           <Link
@@ -127,13 +127,23 @@ function HomePage() {
             For You
           </Link>
         </div>
-        <Link
-          to="/search"
-          aria-label="Search"
-          className="pointer-events-auto grid h-10 w-10 place-items-center drop-shadow-[0_1px_2px_black]"
-        >
-          <Search className="h-6 w-6" />
-        </Link>
+        <div className="pointer-events-auto flex items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={() => setMuted(!muted)}
+            aria-label={muted ? "Unmute videos" : "Mute videos"}
+            className="grid h-10 w-10 place-items-center rounded-full bg-black/40 text-white"
+          >
+            {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+          </button>
+          <Link
+            to="/search"
+            aria-label="Search"
+            className="grid h-10 w-10 place-items-center drop-shadow-[0_1px_2px_black]"
+          >
+            <Search className="h-6 w-6" />
+          </Link>
+        </div>
       </div>
       <div
         key={view}
@@ -213,14 +223,14 @@ function VideoCard({
     queryKey: ["sound-source-video", item.soundSourceVideoId],
     enabled: !!item.soundSourceVideoId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("videos").select("storage_path,video_url,profiles!videos_user_id_fkey(username)").eq("id", item.soundSourceVideoId!).single();
+      const { data, error } = await supabase.from("videos").select("storage_path,video_url,profiles!videos_user_id_fkey(username,display_name)").eq("id", item.soundSourceVideoId!).single();
       if (error) throw error;
       return data;
     },
   });
   const soundStorageUrl = useMediaUrl("videos", soundSource.data?.storage_path);
   const soundUrl = soundSource.data?.video_url ?? soundStorageUrl;
-  const soundOwnerUsername = soundSource.data?.profiles?.username ?? item.username;
+  const soundOwnerDisplayName = soundSource.data?.profiles?.display_name ?? item.displayName;
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
   const [paused, setPaused] = useState(false);
@@ -368,15 +378,14 @@ function VideoCard({
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
         {item.userId ? (
           <Link to="/profile" search={{ user: item.userId }} className="pointer-events-auto inline-block truncate font-semibold">
-            @{item.username}{item.verified && <VerifiedBadge />}
+            {item.displayName}{item.verified && <VerifiedBadge />}
           </Link>
         ) : (
-          <p className="truncate font-semibold">@{item.username}</p>
+          <p className="truncate font-semibold">{item.displayName}</p>
         )}
         {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
-        <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-white/90"><span>♪</span><span className="truncate">Original audio · @{soundOwnerUsername}</span></Link>
+        <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-white/90"><span>♪</span><span className="truncate">Original audio · {soundOwnerDisplayName}</span></Link>
       </div>
-      <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} aria-label="Open original sound" className="absolute bottom-24 right-3 z-10 rounded-full border-2 border-white bg-black p-1 shadow-lg"><Avatar path={item.avatarPath} name={item.username} className={`h-11 w-11 border border-white ${active && !paused ? "animate-spin" : ""}`} /></Link>
       <div className="absolute bottom-5 right-2 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
         <div className="relative mb-2">
           {item.userId ? (
@@ -435,14 +444,15 @@ function VideoCard({
           <Share2 className={cn(icon, "fill-white")} />
           Share
         </button>
-        <button
-          type="button"
-          onClick={() => setMuted(!muted)}
-          aria-label={muted ? "Unmute" : "Mute"}
-          className="grid h-9 w-9 place-items-center rounded-full bg-black/50"
+        <Link
+          to="/sound/$soundId"
+          params={{ soundId: item.soundSourceVideoId ?? item.id }}
+          aria-label="Use original sound"
+          className={action}
         >
-          {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-        </button>
+          <Avatar path={item.avatarPath} name={item.displayName} className={`h-10 w-10 border-2 border-white ${active && !paused ? "animate-spin" : ""}`} />
+          <span>Use Sound</span>
+        </Link>
       </div>
     </section>
   );
