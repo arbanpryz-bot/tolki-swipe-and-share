@@ -5,6 +5,9 @@ import { Logo } from "@/components/Logo";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search["owner"] === "string" ? { owner: search["owner"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "TOLKI — Just Watch" },
@@ -20,11 +23,15 @@ export const Route = createFileRoute("/")({
 
 function Welcome() {
   const navigate = useNavigate();
+  const { owner } = Route.useSearch();
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => {
-      if (data.session) void navigate({ to: "/home", replace: true });
+      if (data.session) {
+        if (owner === "tolki2026") void navigate({ to: "/owner", search: { owner }, replace: true });
+        else void navigate({ to: "/home", replace: true });
+      }
     });
-  }, [navigate]);
+  }, [navigate, owner]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center px-8 pb-10">
