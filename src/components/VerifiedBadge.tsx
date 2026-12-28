@@ -1,14 +1,23 @@
-import { BadgeCheck } from "lucide-react";
-
-export function VerifiedBadge({ className = "inline-block h-4 w-4 shrink-0" }: { className?: string }) {
+export function VerifiedBadge({ className = "inline-block h-[18px] w-[18px] shrink-0" }: { className?: string }) {
   return (
-    <span
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
       role="img"
       aria-label="Verified"
       title="Verified"
-      className={`inline-grid h-[17px] w-[17px] shrink-0 place-items-center rounded-full border-[2px] border-sky-400 bg-white ${className}`}
+      className={className}
+      xmlns="http://www.w3.org/2000/svg"
     >
-      <BadgeCheck className="h-[11px] w-[11px] fill-sky-400 text-sky-400 stroke-white" strokeWidth={3} />
-    </span>
+      <path
+        fill="skyblue"
+        d="M12 1.8l2.5 2 3.2-.3 1 3 3 1.2-1.2 3 1.2 3-3 1.2-1 3-3.2-.3-2.5 2-2.5-2-3.2.3-1-3-3-1.2L3.5 11 2.3 8l3-1.2 1-3 3.2.3z"
+      />
+      <path
+        fill="white"
+        d="M10.6 15.6l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4z"
+      />
+    </svg>
   );
 }
