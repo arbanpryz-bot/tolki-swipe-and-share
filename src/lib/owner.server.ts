@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Uses the signed-in user's normal publishable key + JWT. RLS grants owner
-// access only when auth.uid() belongs to the profile whose username is "tolki".
+// access only when auth.uid() belongs to the profile whose username is "arbanpryz".
 export async function getOwnerOverview(db: SupabaseClient) {
   const [profiles, videos] = await Promise.all([
     db.from("profiles").select("id,username,display_name,avatar_path,is_verified,is_banned,created_at").order("created_at", { ascending: false }).limit(200),
