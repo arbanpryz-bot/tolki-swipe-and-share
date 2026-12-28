@@ -283,7 +283,7 @@ function VideoCard({
 
   useEffect(() => {
     setShowPoster(true);
-    if (src && !storedThumbnail && !videoFrameCache.has(item.id)) setBuffering(true);
+    if (src && !videoFrameCache.has(item.id)) setBuffering(true);
   }, [src, item.id]);
 
   useEffect(() => {
