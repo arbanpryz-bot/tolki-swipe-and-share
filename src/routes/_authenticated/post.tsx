@@ -35,7 +35,8 @@ function PostPage() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);\n  const [previewFullScreen, setPreviewFullScreen] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [previewFullScreen, setPreviewFullScreen] = useState(false);
   const [caption, setCaption] = useState("");
   const [filter, setFilter] = useState("Normal");
   const [cameraOpen, setCameraOpen] = useState(false);
