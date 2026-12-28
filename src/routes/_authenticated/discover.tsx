@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { VideoThumb } from "@/components/VideoThumb";
 import { fetchFeed } from "@/lib/data";
 
@@ -28,7 +29,7 @@ function DiscoverPage() {
           <Search className="h-6 w-6" />
         </Link>
       </header>
-      {isLoading && <p className="py-12 text-center text-sm text-muted-foreground">Loading…</p>}
+      {isLoading && <LoadingIndicator label="Loading discover feed" />}
       {isError && (
         <p className="py-12 text-center text-sm text-muted-foreground">
           Could not load videos. Check your connection and open Discover again.
