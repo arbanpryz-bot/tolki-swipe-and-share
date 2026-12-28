@@ -246,6 +246,7 @@ function VideoCard({
   useEffect(() => {
     const el = video.current;
     if (!el || !src) return;
+    el.volume = Math.max(0, Math.min(1, item.originalVolume));
     if (!active) {
       el.pause();
       el.currentTime = 0;
@@ -264,6 +265,7 @@ function VideoCard({
   useEffect(() => {
     const player = audio.current;
     if (!player || !item.soundSourceVideoId || !soundUrl) return;
+    player.volume = Math.max(0, Math.min(1, item.musicVolume));
     if (!active || muted || paused) {
       player.pause();
       return;
