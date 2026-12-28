@@ -9,17 +9,22 @@ function supabaseErrorMessage(error: { message: string; code?: string; details?:
   ].filter(Boolean).join(" — ");
 }
 
-// Uses the signed-in user's normal publishable key + JWT. RLS grants owner
-// access only when auth.uid() belongs to the profile whose username is "arbanpryz".
-export async function getOwnerOverview(db: SupabaseClient) {
+async function assertOwner(db: SupabaseClient, userId: string) {
+  const { data, error } = await db.from("profiles").select("username").eq("id", userId).maybeSingle();
+  if (error) throw new Error(supabaseErrorMessage(error));
+  if (data?.username?.toLowerCase() !== "arbanpryz") {
+    throw new Error("Forbidden: Owner Mode is available only to @arbanpryz.");
+  }
+}
+
+export async function getOwnerOverview(db: SupabaseClient, userId: string) {
+  await assertOwner(db, userId);
   const [profiles, videos] = await Promise.all([
     db.from("profiles").select("id,username,display_name,avatar_path,is_verified,is_banned,created_at").order("created_at", { ascending: false }).limit(200),
     db.from("videos").select("id,user_id,caption,created_at,removed_at").order("created_at", { ascending: false }).limit(200),
   ]);
-
   if (profiles.error) throw new Error(supabaseErrorMessage(profiles.error));
   if (videos.error) throw new Error(supabaseErrorMessage(videos.error));
-
   return { users: profiles.data ?? [], videos: videos.data ?? [] };
 }
 
@@ -30,34 +35,27 @@ export async function moderateOwner(
   targetId: string,
   value: boolean,
 ) {
-  // The owner may verify or unverify their own profile. Self-ban and
-  // self-deletion remain blocked as a safety protection.
+  await assertOwner(db, userId);
   if (!targetId || (targetId === userId && (action === "ban" || action === "delete-user"))) {
     throw new Error("You cannot ban or delete your own owner account.");
   }
 
   if (action === "verify" || action === "ban") {
-    // Direct table update; targetId is the selected user's profiles.id.
     const column = action === "verify" ? "is_verified" : "is_banned";
-    const { data, error } = await db
-      .from("profiles")
-      .update({ [column]: value })
-      .eq("id", targetId)
-      .select("id");
-
+    const { data, error } = await db.from("profiles").update({ [column]: value }).eq("id", targetId).select("id");
     if (error) throw new Error(supabaseErrorMessage(error));
-    if (!data || data.length === 0) {
-      throw new Error("0 rows updated - policy blocked (or the selected profile ID does not exist).");
-    }
+    if (!data?.length) throw new Error("No profile was updated. Check owner permissions and the selected profile.");
   } else if (action === "remove-video") {
-    const { error } = await db.from("videos").delete().eq("id", targetId);
+    // Soft remove so the existing video can be restored without losing its data.
+    const { data, error } = await db.from("videos")
+      .update({ removed_at: value ? new Date().toISOString() : null })
+      .eq("id", targetId).select("id");
     if (error) throw new Error(supabaseErrorMessage(error));
+    if (!data?.length) throw new Error("No video was updated. Check owner permissions and the selected video.");
   } else if (action === "delete-user") {
-    const { error } = await db.from("profiles").delete().eq("id", targetId);
-    if (error) throw new Error(supabaseErrorMessage(error));
+    throw new Error("Permanent user deletion is disabled to protect existing account data.");
   } else {
     throw new Error("Unsupported moderation action");
   }
-
   return { ok: true as const };
 }
