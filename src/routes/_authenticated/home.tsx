@@ -284,7 +284,7 @@ function VideoCard({
   useEffect(() => {
     setShowPoster(true);
     if (src && !storedThumbnail && !videoFrameCache.has(item.id)) setBuffering(true);
-  }, [src, storedThumbnail, item.id]);
+  }, [src, item.id]);
 
   useEffect(() => {
     const el = video.current;
