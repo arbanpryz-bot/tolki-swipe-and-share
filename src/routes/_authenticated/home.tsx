@@ -269,6 +269,7 @@ function VideoCard({
   const src = item.videoUrl ?? signed;
   const [thumbnail, setThumbnail] = useState<string | null>(() => videoFrameCache.get(item.id) ?? null);
   // Never use a creator avatar as a video poster. Keep the saved/frozen video frame instead.
+  const poster = storedThumbnail ?? thumbnail ?? undefined;
   const [showPoster, setShowPoster] = useState(true);
   const frameCallback = useRef<number | null>(null);
   const thumbnailSaved = useRef(false);
