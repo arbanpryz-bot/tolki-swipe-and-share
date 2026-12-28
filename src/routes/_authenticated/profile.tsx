@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Camera, KeyRound, LogOut, Pencil, Search, Settings, Trash2, UserRoundPlus } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "sonner";
 
@@ -275,6 +275,7 @@ function SettingsDialog({
   const qc = useQueryClient();
   const { data: settings = DEFAULT_SETTINGS } = useMySettings(userId);
   const saveSettings = useSaveSettings(userId);
+  useEffect(() => { document.documentElement.classList.toggle("light", !settings.darkMode); }, [settings.darkMode]);
   const deleteAccount = useServerFn(deleteMyAccount);
   const [language, setLanguage] = useState(() => localStorage.getItem("tolki_language") ?? "English");
   const [showBlocked, setShowBlocked] = useState(false);
