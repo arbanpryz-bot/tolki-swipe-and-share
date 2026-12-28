@@ -171,7 +171,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     if (likedOrder.length === 0) return [];
   }
 
-  let query = supabase.from("videos").select(VIDEO_COLUMNS);
+  let query = supabase.from("videos").select(VIDEO_COLUMNS).is("removed_at", null);
   if (filter.mine) query = query.eq("user_id", userId);
   if (filter.creatorId) query = query.eq("user_id", filter.creatorId);
   if (filter.following) query = query.in("user_id", [...following]);
@@ -188,7 +188,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     const message = `${videos.error.message ?? ""} ${videos.error.details ?? ""}`;
     const missingComposerColumn = /thumbnail_path|sound_source_video_id|sound_name|filter_name|original_volume|music_volume/i.test(message) || videos.error.code === "42703" || videos.error.code === "PGRST204";
     if (!missingComposerColumn) throw videos.error;
-    let legacyQuery = supabase.from("videos").select(LEGACY_VIDEO_COLUMNS);
+    let legacyQuery = supabase.from("videos").select(LEGACY_VIDEO_COLUMNS).is("removed_at", null);
     if (filter.mine) legacyQuery = legacyQuery.eq("user_id", userId);
     if (filter.creatorId) legacyQuery = legacyQuery.eq("user_id", filter.creatorId);
     if (filter.following) legacyQuery = legacyQuery.in("user_id", [...following]);
@@ -203,7 +203,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
       // The thumbnail migration may not have been applied to this Supabase project yet.
       let minimalQuery = supabase.from("videos").select(
         "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)",
-      );
+      ).is("removed_at", null);
       if (filter.mine) minimalQuery = minimalQuery.eq("user_id", userId);
       if (filter.creatorId) minimalQuery = minimalQuery.eq("user_id", filter.creatorId);
       if (filter.following) minimalQuery = minimalQuery.in("user_id", [...following]);
