@@ -175,6 +175,16 @@ function InboxPage() {
     if (body && !sendMessage.isPending) sendMessage.mutate(body);
   }
 
+  const { data: activityVideos = [] } = useQuery({
+    queryKey: ["inbox-activity-videos", userId, items.map((item) => item.videoId).filter(Boolean).join(",")],
+    enabled: items.some((item) => !!item.videoId),
+    queryFn: async () => {
+      const ids = [...new Set(items.map((item) => item.videoId).filter((id): id is string => !!id))];
+      const results = await Promise.all(ids.map((id) => fetchFeed(userId, { id })));
+      return results.flat();
+    },
+  });
+
   if (activeChat) {
     const messages = messagesQuery.data ?? [];
     return (
@@ -216,15 +226,6 @@ function InboxPage() {
     );
   }
 
-  const { data: activityVideos = [] } = useQuery({
-    queryKey: ["inbox-activity-videos", userId, items.map((item) => item.videoId).filter(Boolean).join(",")],
-    enabled: items.some((item) => !!item.videoId),
-    queryFn: async () => {
-      const ids = [...new Set(items.map((item) => item.videoId).filter((id): id is string => !!id))];
-      const results = await Promise.all(ids.map((id) => fetchFeed(userId, { id })));
-      return results.flat();
-    },
-  });
   const followers = items.filter((item) => item.text === "started following you");
   const activities = items.filter((item) => item.text !== "started following you");
   const searchResults = (peopleQuery.data ?? []).filter((person) => person.id !== userId);
