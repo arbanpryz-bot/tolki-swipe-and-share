@@ -17,6 +17,8 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [replyParent, setReplyParent] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
   const { data: comments = [], isLoading } = useQuery({
     queryKey: ["comments", videoId],
@@ -24,11 +26,11 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("comments")
-        .select("id, body, user_id, updated_at, profiles!comments_user_id_fkey(username, avatar_path, is_verified), comment_likes(user_id)")
+        .select("id, body, user_id, parent_comment_id, updated_at, created_at, profiles!comments_user_id_fkey(username, avatar_path, is_verified), comment_likes(user_id)")
         .eq("video_id", videoId ?? "")
         .order("created_at")
         .order("id")
-        .limit(200);
+        .limit(500);
       if (error) throw error;
       return data;
     },
@@ -41,18 +43,28 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
   const onError = () => toast.error("Something went wrong. Try again.");
 
   const save = useMutation({
-    mutationFn: async (body: string) => {
-      const { error } = editing
-        ? await supabase
-            .from("comments")
-            .update({ body, updated_at: new Date().toISOString() })
-            .eq("id", editing)
-        : await supabase.from("comments").insert({ video_id: videoId ?? "", user_id: userId, body });
-      if (error) throw error;
+    mutationFn: async ({ body, parentId }: { body: string; parentId: string | null }) => {
+      if (editing) {
+        const { error } = await supabase
+          .from("comments")
+          .update({ body, updated_at: new Date().toISOString() })
+          .eq("id", editing);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("comments").insert({
+          video_id: videoId ?? "",
+          user_id: userId,
+          body,
+          parent_comment_id: parentId,
+        });
+        if (error) throw error;
+      }
     },
     onSuccess: () => {
       setText("");
       setEditing(null);
+      setReplyParent(null);
+      if (replyParent) setExpanded((old) => new Set(old).add(replyParent));
       refresh();
     },
     onError,
@@ -81,14 +93,99 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
   function submit(e: FormEvent) {
     e.preventDefault();
     const body = text.trim();
-    if (body && !save.isPending) save.mutate(body);
+    if (body && !save.isPending) save.mutate({ body, parentId: replyParent });
   }
 
   function close() {
     setText("");
     setEditing(null);
+    setReplyParent(null);
     onClose();
   }
+
+  function renderComment(c: (typeof comments)[number], depth = 0) {
+    const name = c.profiles?.username ?? "user";
+    const liked = c.comment_likes.some((l) => l.user_id === userId);
+    const replies = comments.filter((item) => item.parent_comment_id === c.id);
+    const isExpanded = expanded.has(c.id);
+    return (
+      <li key={c.id} className={cn("flex gap-3", depth > 0 && "ml-5 border-l-2 border-sky-400 pl-3")}>
+        <Avatar path={c.profiles?.avatar_path} name={name} className="h-9 w-9 shrink-0 text-sm" />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+            @{name}
+            {c.profiles?.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
+            {c.updated_at && " · edited"}
+          </p>
+          <p className="break-words text-sm">{c.body}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(null);
+                setReplyParent(c.id);
+                setText("");
+              }}
+            >
+              Reply
+            </button>
+            {replies.length > 0 && (
+              <button
+                type="button"
+                className="font-semibold text-sky-400"
+                onClick={() => setExpanded((old) => {
+                  const next = new Set(old);
+                  if (next.has(c.id)) next.delete(c.id);
+                  else next.add(c.id);
+                  return next;
+                })}
+              >
+                {isExpanded ? "Hide replies" : `See replies (${replies.length})`}
+              </button>
+            )}
+            {c.user_id === userId && (
+              <>
+                <button
+                  type="button"
+                  className="flex items-center gap-1"
+                  onClick={() => {
+                    setReplyParent(null);
+                    setEditing(c.id);
+                    setText(c.body);
+                  }}
+                >
+                  <Pencil className="h-3 w-3" /> Edit
+                </button>
+                <button
+                  type="button"
+                  className="flex items-center gap-1"
+                  onClick={() => window.confirm("Delete this comment and its replies?") && remove.mutate(c.id)}
+                >
+                  <Trash2 className="h-3 w-3" /> Delete
+                </button>
+              </>
+            )}
+          </div>
+          {isExpanded && replies.length > 0 && (
+            <ul className="mt-3 space-y-3">{replies.map((reply) => renderComment(reply, depth + 1))}</ul>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label={liked ? "Unlike comment" : "Like comment"}
+          aria-pressed={liked}
+          disabled={like.isPending}
+          onClick={() => like.mutate({ id: c.id, liked })}
+          className="flex shrink-0 flex-col items-center text-xs text-muted-foreground"
+        >
+          <Heart className={cn("h-5 w-5", liked && "fill-primary text-primary")} />
+          {compact(c.comment_likes.length)}
+        </button>
+      </li>
+    );
+  }
+
+  const roots = comments.filter((comment) => !comment.parent_comment_id);
 
   return (
     <Drawer open={!!videoId} onOpenChange={(open) => !open && close()} shouldScaleBackground={false}>
@@ -96,87 +193,37 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
         <DrawerTitle className="py-3 text-center text-sm font-semibold">
           {compact(comments.length)} {comments.length === 1 ? "comment" : "comments"}
         </DrawerTitle>
-        <DrawerDescription className="sr-only">Comments on this video</DrawerDescription>
+        <DrawerDescription className="sr-only">Comments and replies on this video</DrawerDescription>
         <ul className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-2">
-          {!isLoading && comments.length === 0 && (
-            <li className="pt-10 text-center text-sm text-muted-foreground">
-              No comments yet. Be the first.
-            </li>
+          {isLoading && (
+            <li className="grid place-items-center py-8"><div className="tolki-loader" role="status" aria-label="Loading comments" /></li>
           )}
-          {comments.map((c) => {
-            const name = c.profiles?.username ?? "user";
-            const liked = c.comment_likes.some((l) => l.user_id === userId);
-            return (
-              <li key={c.id} className="flex gap-3">
-                <Avatar path={c.profiles?.avatar_path} name={name} className="h-9 w-9 text-sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs text-muted-foreground">
-                    @{name}{c.profiles?.is_verified && <VerifiedBadge className="ml-1 inline-block h-3.5 w-3.5 text-sky-400" />}
-                    {c.updated_at && " · edited"}
-                  </p>
-                  <p className="break-words text-sm">{c.body}</p>
-                  {c.user_id === userId && (
-                    <div className="mt-1 flex gap-4 text-xs text-muted-foreground">
-                      <button
-                        type="button"
-                        className="flex items-center gap-1"
-                        onClick={() => {
-                          setEditing(c.id);
-                          setText(c.body);
-                        }}
-                      >
-                        <Pencil className="h-3 w-3" /> Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="flex items-center gap-1"
-                        onClick={() => window.confirm("Delete this comment?") && remove.mutate(c.id)}
-                      >
-                        <Trash2 className="h-3 w-3" /> Delete
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  aria-label={liked ? "Unlike comment" : "Like comment"}
-                  aria-pressed={liked}
-                  disabled={like.isPending}
-                  onClick={() => like.mutate({ id: c.id, liked })}
-                  className="flex shrink-0 flex-col items-center text-xs text-muted-foreground"
-                >
-                  <Heart className={cn("h-5 w-5", liked && "fill-primary text-primary")} />
-                  {compact(c.comment_likes.length)}
-                </button>
-              </li>
-            );
-          })}
+          {!isLoading && roots.length === 0 && (
+            <li className="pt-10 text-center text-sm text-muted-foreground">No comments yet. Be the first.</li>
+          )}
+          {roots.map((comment) => renderComment(comment))}
         </ul>
         <form onSubmit={submit} className="border-t border-border p-3">
-          {editing && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditing(null);
-                setText("");
-              }}
-              className="mb-2 flex items-center gap-1 text-xs text-muted-foreground"
-            >
-              <X className="h-3 w-3" /> Cancel editing
-            </button>
+          {(editing || replyParent) && (
+            <div className="mb-2 flex items-center justify-between text-xs text-sky-400">
+              <span>{editing ? "Editing comment" : `Replying to @${comments.find((c) => c.id === replyParent)?.profiles?.username ?? "user"}`}</span>
+              <button type="button" onClick={() => { setEditing(null); setReplyParent(null); setText(""); }} className="flex items-center gap-1 text-muted-foreground">
+                <X className="h-3 w-3" /> Cancel
+              </button>
+            </div>
           )}
           <div className="flex gap-2">
             <Input
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Add a comment…"
-              aria-label={editing ? "Edit comment" : "Add a comment"}
+              placeholder={editing ? "Edit your comment…" : replyParent ? "Write a reply…" : "Add a comment…"}
+              aria-label={editing ? "Edit comment" : replyParent ? "Write a reply" : "Add a comment"}
               maxLength={500}
               className="h-11 rounded-full bg-secondary"
             />
             <button
               type="submit"
-              aria-label={editing ? "Save comment" : "Post comment"}
+              aria-label={editing ? "Save comment" : replyParent ? "Post reply" : "Post comment"}
               disabled={!text.trim() || save.isPending}
               className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"
             >
