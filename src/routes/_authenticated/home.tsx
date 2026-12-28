@@ -12,7 +12,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
@@ -253,6 +253,7 @@ function VideoCard({
   const video = useRef<HTMLVideoElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const tapTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (tapTimer.current !== null) window.clearTimeout(tapTimer.current); }, []);
   const soundSource = useQuery({
     queryKey: ["sound-source-video", item.soundSourceVideoId],
     enabled: !!item.soundSourceVideoId,
@@ -372,7 +373,7 @@ function VideoCard({
     }, 250);
   }
 
-  function doubleTap(event: React.MouseEvent<HTMLButtonElement>) {
+  function doubleTap(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault();
     if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
     tapTimer.current = null;
@@ -458,7 +459,7 @@ function VideoCard({
             }
           }
         }}
-        onError={() => { setBuffering(false); setShowPoster(false); }}
+        onError={() => { setBuffering(false); setShowPoster(true); }}
         loop
         playsInline
         muted={muted}
@@ -543,7 +544,7 @@ function VideoCard({
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
         {item.userId ? (
           <Link to="/profile" search={{ user: item.userId }} className="pointer-events-auto inline-block truncate font-semibold">
-            {item.displayName}{item.verified && <VerifiedBadge />}
+            @{item.username} · {item.displayName}{item.verified && <VerifiedBadge />}
           </Link>
         ) : (
           <p className="truncate font-semibold">{item.displayName}</p>
