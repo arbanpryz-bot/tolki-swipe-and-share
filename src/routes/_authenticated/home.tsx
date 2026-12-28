@@ -365,20 +365,10 @@ function VideoCard({
     void supabase.rpc("increment_video_views", { p_video_id: item.id }).then(() => undefined);
   }, [active, src, item.id]);
 
-  // One tap pauses or plays; two quick taps like the video and never unlike it.
-  function tap(e: MouseEvent<HTMLButtonElement>) {
-    if (tapTimer.current === null) {
-      tapTimer.current = window.setTimeout(() => {
-        tapTimer.current = null;
-        setPaused((p) => !p);
-      }, 250);
-      return;
-    }
-    window.clearTimeout(tapTimer.current);
-    tapTimer.current = null;
-    const box = e.currentTarget.getBoundingClientRect();
-    setHearts((h) => [...h, { key: Date.now(), x: e.clientX - box.left, y: e.clientY - box.top }]);
-    if (!item.liked) onLike();
+  // A tap on the video surface immediately toggles playback.
+  // Interactive controls are layered above this surface and do not trigger it.
+  function tap() {
+    setPaused((p) => !p);
   }
 
   async function share() {
@@ -488,7 +478,7 @@ function VideoCard({
         type="button"
         aria-label={paused ? "Play video" : "Pause video"}
         onClick={tap}
-        className="absolute inset-0 grid place-items-center"
+        className="pointer-events-auto absolute inset-0 z-10 grid place-items-center"
       >
         {paused && <Play className="h-8 w-8 fill-white text-white drop-shadow-lg" />}
       </button>
@@ -523,7 +513,7 @@ function VideoCard({
           className="pointer-events-none absolute -ml-14 -mt-14 h-28 w-28 animate-heart-pop fill-primary text-primary drop-shadow-lg"
         />
       ))}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
         {item.userId ? (
           <Link to="/profile" search={{ user: item.userId }} className="pointer-events-auto inline-block truncate font-semibold">
             {item.displayName}{item.verified && <VerifiedBadge />}
@@ -534,7 +524,7 @@ function VideoCard({
         {item.caption && <p className="mt-1 break-words text-sm"><CaptionText text={item.caption}/></p>}
         <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-white/90"><span>♪</span><span className="truncate">Original audio · {soundOwnerDisplayName}</span></Link>
       </div>
-      <div className="absolute bottom-5 right-2 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
+      <div className="pointer-events-auto absolute bottom-5 right-2 z-30 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
         <div className="relative mb-2">
           {item.userId ? (
             <Link to="/profile" search={{ user: item.userId }} aria-label={`View @${item.username}'s profile`}>
