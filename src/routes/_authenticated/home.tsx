@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 
 type HomeSearch = { tab?: "following"; v?: string };
 const EMPTY_FEED: FeedItem[] = [];
+const videoFrameCache = new Map<string, string>();
 
 export const Route = createFileRoute("/_authenticated/home")({
   validateSearch: (search: Record<string, unknown>): HomeSearch => ({
@@ -131,7 +132,7 @@ function HomePage() {
     );
 
   return (
-    <div className="relative h-full bg-black">
+    <div className="relative h-full bg-transparent">
       <div className="pointer-events-none absolute inset-x-0 top-0 z-30 grid grid-cols-[2.5rem_minmax(0,1fr)_5.5rem] items-center bg-linear-to-b from-black/70 to-transparent px-3 py-3">
         <Logo className="h-7 w-7 text-primary" />
         <div className="pointer-events-auto flex justify-center gap-5">
@@ -180,7 +181,7 @@ function HomePage() {
           <VideoCard
             key={item.id}
             item={item}
-            preloadNext={index === feed.findIndex((entry) => entry.id === activeId) + 1}
+            preload={index > feed.findIndex((entry) => entry.id === activeId) && index <= feed.findIndex((entry) => entry.id === activeId) + 2}
             active={item.id === activeId}
             muted={muted}
             setMuted={setMuted}
@@ -224,6 +225,7 @@ function HomePage() {
 type CardProps = {
   item: FeedItem;
   active: boolean;
+  preload: boolean;
   muted: boolean;
   setMuted: (muted: boolean) => void;
   onLike: () => void;
@@ -237,6 +239,7 @@ type TapHeart = { key: number; x: number; y: number };
 function VideoCard({
   item,
   active,
+  preload,
   muted,
   setMuted,
   onLike,
@@ -259,9 +262,12 @@ function VideoCard({
   const soundUrl = soundSource.data?.video_url ?? soundStorageUrl;
   const soundOwnerDisplayName = soundSource.data?.profiles?.display_name ?? item.displayName;
   const signed = useMediaUrl("videos", item.storagePath);
+  const avatarSigned = useMediaUrl("avatars", item.avatarPath);
   const src = item.videoUrl ?? signed;
+  const [thumbnail, setThumbnail] = useState<string | null>(() => videoFrameCache.get(item.id) ?? null);
+  const poster = thumbnail ?? avatarSigned ?? undefined;
   const [paused, setPaused] = useState(false);
-  const [buffering, setBuffering] = useState(true);
+  const [buffering, setBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hearts, setHearts] = useState<TapHeart[]>([]);
@@ -269,7 +275,6 @@ function VideoCard({
   const counted = useRef(false);
 
   useEffect(() => {
-    setBuffering(true);
     const el = video.current;
     if (!el || !src) return;
     el.volume = Math.max(0, Math.min(1, item.originalVolume));
@@ -349,18 +354,36 @@ function VideoCard({
   const icon = "h-9 w-9";
 
   return (
-    <section data-id={item.id} className="relative h-full snap-start snap-always overflow-hidden">
+    <section data-id={item.id} style={{ backgroundImage: poster ? `url("${poster}")` : undefined, backgroundSize: "cover", backgroundPosition: "center" }} className="relative h-full snap-start snap-always overflow-hidden bg-transparent">
       <video
         ref={video}
         src={src}
+        poster={poster}
         onWaiting={() => setBuffering(true)}
         onCanPlay={() => setBuffering(false)}
         onPlaying={() => setBuffering(false)}
+        onLoadedData={(e) => {
+          setBuffering(false);
+          if (!videoFrameCache.has(item.id)) {
+            try {
+              const frame = e.currentTarget;
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.min(frame.videoWidth || 480, 480);
+              canvas.height = Math.round(canvas.width * (frame.videoHeight || 854) / (frame.videoWidth || 480));
+              canvas.getContext("2d")?.drawImage(frame, 0, 0, canvas.width, canvas.height);
+              const image = canvas.toDataURL("image/jpeg", 0.72);
+              videoFrameCache.set(item.id, image);
+              setThumbnail(image);
+            } catch (error) {
+              console.warn("[TOLKI video] first-frame thumbnail capture failed", item.id, error);
+            }
+          }
+        }}
         onError={() => setBuffering(false)}
         loop
         playsInline
         muted={muted}
-        preload={active ? "auto" : "none"}
+        preload={active || preload ? "auto" : "metadata"}
         onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onDurationChange={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onTimeUpdate={(e) => {
@@ -369,9 +392,9 @@ function VideoCard({
           if (audio.current && item.soundSourceVideoId && Math.abs(audio.current.currentTime - time) > 0.8) audio.current.currentTime = time;
         }}
         style={{ filter: filterCss(item.filterName) }}
-        className="h-full w-full bg-black object-cover"
+        className="absolute inset-0 h-full w-full bg-transparent object-cover"
       />
-      {buffering && active && src && <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-black" aria-label="Loading video" role="status"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
+      {buffering && active && src && <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-transparent" aria-label="Loading video" role="status"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
       {item.soundSourceVideoId && soundUrl && <audio ref={audio} src={soundUrl} preload="auto" />}
       <button
         type="button"
