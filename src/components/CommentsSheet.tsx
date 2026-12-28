@@ -151,6 +151,7 @@ export function CommentsSheet({ videoId, userId, commentCount, onClose }: Props)
       if (variables.parentId) setExpanded((old) => new Set(old).add(variables.parentId!));
 
       // Render the database-confirmed comment immediately; profile decoration loads in the background.
+      // This keeps the visible list responsive even when profile lookup is slow.
       const confirmedComment = {
         ...savedComment,
         parent_comment_id: savedComment.parent_comment_id ?? null,
