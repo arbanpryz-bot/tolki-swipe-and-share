@@ -51,6 +51,7 @@ export type Database = {
       comments: {
         Row: {
           body: string
+          parent_comment_id: string | null
           created_at: string
           id: string
           updated_at: string | null
@@ -60,6 +61,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           body: string
+          parent_comment_id?: string | null
           created_at?: string
           id?: string
           updated_at?: string | null
@@ -68,6 +70,7 @@ export type Database = {
         }
         Update: {
           body?: string
+          parent_comment_id?: string | null
           created_at?: string
           id?: string
           updated_at?: string | null
