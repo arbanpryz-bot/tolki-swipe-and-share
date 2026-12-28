@@ -12,7 +12,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
@@ -46,7 +46,7 @@ function HomePage() {
   const scroller = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
-  const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  const [commentsFor, setCommentsFor] = useState<string | null>(null);\n  const [cycles, setCycles] = useState(1);
   const { like, save, follow } = useFeedActions(userId);
 
   const list = useQuery({
@@ -85,7 +85,7 @@ function HomePage() {
   }, [activeId, userId]);
 
   const view = `${tab ?? "all"}:${openId ?? ""}`;
-  const ids = feed.map((f) => f.id).join(",");
+  const ids = displayedFeed.map(({ item, cycle }) => `${item.id}:${cycle}`).join(",");
   useEffect(() => {
     const root = scroller.current;
     if (!root) return;
