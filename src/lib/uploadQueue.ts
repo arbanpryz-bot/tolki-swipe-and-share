@@ -9,6 +9,7 @@ export type UploadState = {
   error?: string;
   payload: PostPayload;
   uploadedPath?: string;
+  uploadedThumbnailPath?: string;
   videoId?: string;
 };
 type PostPayload = {
@@ -38,6 +39,44 @@ function update(next: Partial<UploadState>) {
 function logOptionalFailure(step: string, error: unknown) {
   console.error(`[TOLKI post] ${step} failed; video remains posted.`, error);
 }
+async function createVideoThumbnail(file: File): Promise<Blob | null> {
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timeout = window.setTimeout(() => reject(new Error("Thumbnail frame timed out")), 12000);
+      video.onloadeddata = () => { window.clearTimeout(timeout); resolve(); };
+      video.onerror = () => { window.clearTimeout(timeout); reject(new Error("Could not decode video for thumbnail")); };
+      video.src = objectUrl;
+      video.load();
+    });
+    if (video.duration > 0.15) {
+      const target = Math.min(0.5, video.duration / 3);
+      await new Promise<void>((resolve) => {
+        const timeout = window.setTimeout(resolve, 2500);
+        video.onseeked = () => { window.clearTimeout(timeout); resolve(); };
+        try { video.currentTime = target; } catch { window.clearTimeout(timeout); resolve(); }
+      });
+    }
+    const width = Math.min(video.videoWidth || 480, 640);
+    const height = Math.max(1, Math.round(width * (video.videoHeight || 854) / (video.videoWidth || 480)));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context || !video.videoWidth) return null;
+    context.drawImage(video, 0, 0, width, height);
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.78));
+  } finally {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 export async function startPostUpload(input: PostPayload) {
   if (state?.status === "uploading" || state?.status === "saving") throw new Error("A post is already uploading");
   const id = crypto.randomUUID();
@@ -50,6 +89,27 @@ async function uploadCurrent(input: PostPayload) {
   if (!state) throw new Error("No upload to retry");
   try {
     let path = state.uploadedPath;
+
+    // Save a real poster to the same private Supabase bucket before transferring
+    // the video. Thumbnail failure is non-fatal and never changes upload progress.
+    let thumbnailPath = state.uploadedThumbnailPath;
+    if (!thumbnailPath) {
+      try {
+        const thumbnail = await createVideoThumbnail(input.file);
+        if (thumbnail) {
+          const candidate = `${input.userId}/thumbnails/${crypto.randomUUID()}.jpg`;
+          const { error: thumbnailError } = await supabase.storage.from("videos").upload(candidate, thumbnail, {
+            contentType: "image/jpeg",
+            upsert: false,
+          });
+          if (thumbnailError) throw thumbnailError;
+          thumbnailPath = candidate;
+          update({ uploadedThumbnailPath: candidate });
+        }
+      } catch (thumbnailError) {
+        logOptionalFailure("persistent video thumbnail generation/upload", thumbnailError);
+      }
+    }
 
     // Keep the uploaded storage object when database saving needs a retry.
     // A retry resumes at 99% and never transfers the same file a second time.
@@ -100,6 +160,14 @@ async function uploadCurrent(input: PostPayload) {
       }
       videoId = video.id;
       update({ videoId });
+    }
+
+    // The thumbnail column is added by the matching Supabase migration. Keep
+    // the original post insert successful if that migration has not run yet.
+    if (thumbnailPath) {
+      const { error: thumbnailSaveError } = await supabase.from("videos")
+        .update({ thumbnail_path: thumbnailPath }).eq("id", videoId).eq("user_id", input.userId);
+      if (thumbnailSaveError) logOptionalFailure("saving thumbnail path (apply video thumbnails migration)", thumbnailSaveError);
     }
 
     // Save metadata independently. Any optional schema/RLS issue is logged
