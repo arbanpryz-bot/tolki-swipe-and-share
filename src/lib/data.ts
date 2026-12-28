@@ -341,7 +341,7 @@ export type InboxItem = {
 // Activity from other people: new followers, and likes and comments on this person's videos.
 export async function fetchInbox(userId: string): Promise<InboxItem[]> {
   const newest = { ascending: false } as const;
-  const [follows, likes, comments] = await Promise.all([
+  const [follows, likes, comments, saves] = await Promise.all([
     supabase
       .from("follows")
       .select("created_at, follower_id, profiles!follows_follower_id_fkey(username, avatar_path, is_verified)")
@@ -360,14 +360,21 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
     supabase
       .from("comments")
       .select(
-        "id, created_at, video_id, body, profiles!comments_user_id_fkey(id, username, avatar_path, is_verified), videos!inner(user_id)",
+        "id, created_at, video_id, body, parent_comment_id, profiles!comments_user_id_fkey(id, username, avatar_path, is_verified), videos!inner(user_id)",
       )
       .eq("videos.user_id", userId)
       .neq("user_id", userId)
       .order("created_at", newest)
       .limit(30),
+    supabase
+      .from("saves")
+      .select("created_at, video_id, user_id, profiles!saves_user_id_fkey(username, avatar_path, is_verified), videos!inner(user_id)")
+      .eq("videos.user_id", userId)
+      .neq("user_id", userId)
+      .order("created_at", newest)
+      .limit(30),
   ]);
-  const failed = follows.error ?? likes.error ?? comments.error;
+  const failed = follows.error ?? likes.error ?? comments.error ?? saves.error;
   if (failed) throw failed;
   const items: InboxItem[] = [
     ...(follows.data ?? []).map((f) => ({
@@ -396,9 +403,19 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
       username: c.profiles.username,
       avatarPath: c.profiles.avatar_path,
       verified: Boolean(c.profiles.is_verified),
-      text: `commented: ${c.body}`,
+      text: c.parent_comment_id ? `replied to your comment: ${c.body}` : `commented: ${c.body}`,
       at: c.created_at,
       videoId: c.video_id,
+    })),
+    ...(saves.data ?? []).map((s) => ({
+      key: `save-${s.video_id}-${s.user_id}-${s.created_at}`,
+      userId: s.user_id,
+      username: s.profiles.username,
+      avatarPath: s.profiles.avatar_path,
+      verified: Boolean(s.profiles.is_verified),
+      text: "saved your video",
+      at: s.created_at,
+      videoId: s.video_id,
     })),
   ];
   return items.sort((a, b) => b.at.localeCompare(a.at));
