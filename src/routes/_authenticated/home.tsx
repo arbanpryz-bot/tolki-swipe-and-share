@@ -176,10 +176,11 @@ function HomePage() {
         ref={scroller}
         className="h-full snap-y snap-mandatory overflow-y-scroll [scrollbar-width:none]"
       >
-        {feed.map((item) => (
+        {feed.map((item, index) => (
           <VideoCard
             key={item.id}
             item={item}
+            preloadNext={index === feed.findIndex((entry) => entry.id === activeId) + 1}
             active={item.id === activeId}
             muted={muted}
             setMuted={setMuted}
