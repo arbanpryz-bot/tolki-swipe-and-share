@@ -69,9 +69,29 @@ function HomePage() {
   });
   const isLoading = list.isLoading || opened.isLoading;
   const first = openId ? (opened.data ?? []) : [];
-  const feed = isLoading
-    ? []
-    : [...first, ...(list.data ?? []).filter((f) => f.id !== first[0]?.id)];
+  const feed = useMemo(
+    () => isLoading ? [] : [...first, ...(list.data ?? []).filter((f) => f.id !== first[0]?.id)],
+    [isLoading, first, list.data],
+  );
+  const displayedFeed = useMemo(() => {
+    if (following || feed.length < 2) return feed.map((item) => ({ item, cycle: 0 }));
+    const result: Array<{ item: FeedItem; cycle: number }> = [];
+    for (let cycle = 0; cycle < cycles; cycle++) {
+      const batch = [...feed];
+      if (cycle > 0) {
+        for (let i = batch.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [batch[i], batch[j]] = [batch[j], batch[i]];
+        }
+        if (result.length && batch[0]?.id === result[result.length - 1]?.item.id) {
+          const swap = batch.findIndex((item) => item.id !== batch[0]?.id);
+          if (swap > 0) [batch[0], batch[swap]] = [batch[swap]!, batch[0]!];
+        }
+      }
+      for (const item of batch) result.push({ item, cycle });
+    }
+    return result;
+  }, [feed, following, cycles]);
 
   useEffect(() => {
     if (!activeId) return;
