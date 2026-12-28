@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Music2 } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { VideoThumb } from "@/components/VideoThumb";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,7 +28,7 @@ function SoundPage() {
   });
   const sourceStorageUrl = useMediaUrl("videos", data?.source.storage_path);
   const sourceUrl = data?.source.video_url ?? sourceStorageUrl;
-  if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading sound…</div>;
+  if (isLoading) return <LoadingIndicator label="Loading sound" />;
   if (!data) return <div className="p-8 text-center">Sound not found.</div>;
   const owner = data.source.profiles;
   const name = data.source.sound_name || data.source.caption?.slice(0, 48) || "Original sound";
