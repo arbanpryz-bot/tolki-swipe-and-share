@@ -1,26 +1,33 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { getOwnerOverview, moderateOwner, verifyOwnerCode } from "./owner.server";
+import { getOwnerOverview, moderateOwner } from "./owner.server";
 
-function currentSessionId(claims: Record<string, unknown>) {
-  return typeof claims["session_id"] === "string" ? claims["session_id"] : "";
+const OWNER_LINK_TOKEN = "tolki2026";
+
+const ownerLinkInput = z.object({ ownerToken: z.string().length(9) });
+
+function requireOwnerLink(ownerToken: string) {
+  if (ownerToken !== OWNER_LINK_TOKEN) throw new Error("Owner access required");
 }
 
-export const enterOwnerMode = createServerFn({ method: "POST" })
+export const loadOwnerOverview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ code: z.string().min(1).max(200) }).parse(d))
-  .handler(({ data, context }) => verifyOwnerCode(context.userId, currentSessionId(context.claims), data.code));
-
-export const loadOwnerOverview = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(({ context }) => getOwnerOverview(context.userId, currentSessionId(context.claims)));
+  .inputValidator((d) => ownerLinkInput.parse(d))
+  .handler(({ data }) => {
+    requireOwnerLink(data.ownerToken);
+    return getOwnerOverview();
+  });
 
 export const ownerModerate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
+    ownerToken: z.string().length(9),
     action: z.enum(["verify", "ban", "remove-video"]),
     targetId: z.string().uuid(),
     value: z.boolean(),
   }).parse(d))
-  .handler(({ data, context }) => moderateOwner(context.userId, currentSessionId(context.claims), data.action, data.targetId, data.value));
+  .handler(({ data, context }) => {
+    requireOwnerLink(data.ownerToken);
+    return moderateOwner(context.userId, data.action, data.targetId, data.value);
+  });
