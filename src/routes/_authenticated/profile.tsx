@@ -75,6 +75,17 @@ function ProfilePage() {
     },
   });
   const { follow } = useFeedActions(userId);
+  const blockAccount = useMutation({
+    mutationFn: async (targetId: string) => {
+      const { error } = await db.from("blocked_accounts").insert({ blocker_id: userId, blocked_id: targetId });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Account blocked");
+      void qc.invalidateQueries({ queryKey: ["feed"] });
+    },
+    onError: () => toast.error("Could not block this account."),
+  });
   const { data: saved = [] } = useQuery({
     queryKey: ["feed", userId, "saved"],
     enabled: isOwnProfile,
@@ -136,6 +147,14 @@ function ProfilePage() {
           }
         >
           {isFollowing ? "Following" : "Follow"}
+        </Button>
+        <Button
+          variant="ghost"
+          className="mt-2 h-9 w-full text-xs text-muted-foreground"
+          disabled={blockAccount.isPending}
+          onClick={() => window.confirm(`Block @${profile.username}? You will no longer see their videos.`) && blockAccount.mutate(profileId)}
+        >
+          Block account
         </Button>
         <h2 className="mt-6 border-b border-border pb-2 text-center text-sm font-semibold">Videos · {videos.length}</h2>
         {videos.length === 0 ? (
