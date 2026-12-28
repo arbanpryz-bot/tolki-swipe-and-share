@@ -40,13 +40,13 @@ function AppLayout() {
       const followersRead = readResult.data?.followers_read_at ?? "1970-01-01T00:00:00.000Z";
       const activitiesRead = readResult.data?.activities_read_at ?? "1970-01-01T00:00:00.000Z";
       const newFollowers = items.filter((item) => item.text === "started following you" && item.at > followersRead).length;
-      const newActivities = items.filter((item) => item.text !== "started following you" && item.at > activitiesRead).length;
+      const newLikes = items.filter((item) => item.text === "liked your video" && item.at > activitiesRead).length;
       const conversationIds = (conversationsResult.data ?? []).map((row: { id: string }) => row.id);
-      if (!conversationIds.length) return newFollowers + newActivities;
+      if (!conversationIds.length) return newFollowers + newLikes;
       const unreadMessages = await db.from("messages").select("id", { count: "exact", head: true })
         .in("conversation_id", conversationIds).neq("sender_id", userId).is("seen_at", null);
       if (unreadMessages.error) throw unreadMessages.error;
-      return newFollowers + newActivities + (unreadMessages.count ?? 0);
+      return newFollowers + newLikes + (unreadMessages.count ?? 0);
     },
   });
   useEffect(() => {
