@@ -377,7 +377,7 @@ function VideoCard({
     event.preventDefault();
     if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
     tapTimer.current = null;
-    onLike();
+    if (!item.liked) onLike();
     const bounds = event.currentTarget.getBoundingClientRect();
     setHearts((current) => [...current, {
       key: Date.now(),
