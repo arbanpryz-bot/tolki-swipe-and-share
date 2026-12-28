@@ -26,13 +26,33 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("comments")
-        .select("id, body, user_id, parent_comment_id, updated_at, created_at, profiles!comments_user_id_fkey(username, avatar_path, is_verified), comment_likes(user_id)")
+        .select("id, body, user_id, parent_comment_id, updated_at, created_at")
         .eq("video_id", videoId ?? "")
         .order("created_at")
-        .order("id")
-        ;
+        .order("id");
       if (error) throw error;
-      return data;
+      const rows = data ?? [];
+      if (!rows.length) return [];
+      const userIds = [...new Set(rows.map((row) => row.user_id))];
+      const commentIds = rows.map((row) => row.id);
+      const [profileResult, likesResult] = await Promise.all([
+        supabase.from("profiles").select("id, username, avatar_path, is_verified").in("id", userIds),
+        supabase.from("comment_likes").select("comment_id, user_id").in("comment_id", commentIds),
+      ]);
+      if (profileResult.error) throw profileResult.error;
+      if (likesResult.error) throw likesResult.error;
+      const profiles = new Map((profileResult.data ?? []).map((profile) => [profile.id, profile]));
+      const likes = new Map<string, Array<{ user_id: string }>>();
+      for (const like of likesResult.data ?? []) {
+        const current = likes.get(like.comment_id) ?? [];
+        current.push({ user_id: like.user_id });
+        likes.set(like.comment_id, current);
+      }
+      return rows.map((row) => ({
+        ...row,
+        profiles: profiles.get(row.user_id) ?? null,
+        comment_likes: likes.get(row.id) ?? [],
+      }));
     },
   });
 
