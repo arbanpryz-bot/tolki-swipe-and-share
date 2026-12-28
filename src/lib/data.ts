@@ -329,6 +329,7 @@ export async function searchPeople(text: string) {
 
 export type InboxItem = {
   key: string;
+  userId: string;
   username: string;
   avatarPath: string | null;
   verified: boolean;
@@ -359,7 +360,7 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
     supabase
       .from("comments")
       .select(
-        "id, created_at, video_id, body, profiles!comments_user_id_fkey(username, avatar_path, is_verified), videos!inner(user_id)",
+        "id, created_at, video_id, body, profiles!comments_user_id_fkey(id, username, avatar_path, is_verified), videos!inner(user_id)",
       )
       .eq("videos.user_id", userId)
       .neq("user_id", userId)
@@ -370,7 +371,8 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
   if (failed) throw failed;
   const items: InboxItem[] = [
     ...(follows.data ?? []).map((f) => ({
-      key: `follow-${f.follower_id}`,
+      key: `follow-${f.follower_id}-${f.created_at}`,
+      userId: f.follower_id,
       username: f.profiles.username,
       avatarPath: f.profiles.avatar_path,
       verified: Boolean(f.profiles.is_verified),
@@ -379,7 +381,8 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
       videoId: null,
     })),
     ...(likes.data ?? []).map((l) => ({
-      key: `like-${l.video_id}-${l.user_id}`,
+      key: `like-${l.video_id}-${l.user_id}-${l.created_at}`,
+      userId: l.user_id,
       username: l.profiles.username,
       avatarPath: l.profiles.avatar_path,
       verified: Boolean(l.profiles.is_verified),
@@ -389,6 +392,7 @@ export async function fetchInbox(userId: string): Promise<InboxItem[]> {
     })),
     ...(comments.data ?? []).map((c) => ({
       key: `comment-${c.id}`,
+      userId: c.profiles?.id ?? "",
       username: c.profiles.username,
       avatarPath: c.profiles.avatar_path,
       verified: Boolean(c.profiles.is_verified),
