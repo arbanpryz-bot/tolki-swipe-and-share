@@ -349,7 +349,7 @@ function SettingsDialog({
   }
 
   const switches = [
-    ["privateAccount", "Private account", "Only approved followers can see your profile."],
+    ["privateAccount", "Private account", "Only followers can view your videos."],
     ["push", "Notifications", "Turn TOLKI notifications on or off."],
     ["darkMode", "Dark mode", "Use TOLKI's dark appearance."],
   ] as const;
