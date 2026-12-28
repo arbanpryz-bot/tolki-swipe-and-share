@@ -285,7 +285,15 @@ function VideoCard({
     setShowPoster(true);
     if (frameCallback.current !== null && video.current?.cancelVideoFrameCallback) video.current.cancelVideoFrameCallback(frameCallback.current);
     frameCallback.current = null;
-    if (src) setBuffering(true);
+    if (!src) {
+      setBuffering(false);
+      return;
+    }
+    setBuffering(true);
+    // A broken/unsupported media stream must never leave the spinner covering
+    // the entire card forever. Keep the frozen frame, but reveal the controls.
+    const timeout = window.setTimeout(() => setBuffering(false), 8000);
+    return () => window.clearTimeout(timeout);
   }, [src, item.id]);
 
   function holdPoster() {
@@ -438,7 +446,13 @@ function VideoCard({
         onTimeUpdate={(e) => {
           const time = e.currentTarget.currentTime;
           setCurrentTime(time);
-          if (time > 0) revealVideoAfterFrame(e.currentTarget);
+          if (time > 0) {
+            revealVideoAfterFrame(e.currentTarget);
+            if (e.currentTarget.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+              setShowPoster(false);
+              setBuffering(false);
+            }
+          }
           if (Math.floor(time) !== lastFrameSecond.current && e.currentTarget.readyState >= 2) {
             lastFrameSecond.current = Math.floor(time);
             try {
@@ -473,7 +487,7 @@ function VideoCard({
       >
         {paused && <Play className="h-8 w-8 fill-white text-white drop-shadow-lg" />}
       </button>
-      <div className="absolute inset-x-4 bottom-1 z-20 pr-16 text-white drop-shadow-[0_1px_2px_black]">
+      <div className="pointer-events-auto absolute inset-x-4 bottom-1 z-40 pr-16 text-white drop-shadow-[0_1px_2px_black]">
         <div className="mb-1 flex justify-between text-[11px] font-medium tabular-nums">
           <span>{formatVideoTime(currentTime)}</span>
           <span>{formatVideoTime(duration)}</span>
@@ -504,7 +518,7 @@ function VideoCard({
           className="pointer-events-none absolute -ml-14 -mt-14 h-28 w-28 animate-heart-pop fill-primary text-primary drop-shadow-lg"
         />
       ))}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
         {item.userId ? (
           <Link to="/profile" search={{ user: item.userId }} className="pointer-events-auto inline-block truncate font-semibold">
             {item.displayName}{item.verified && <VerifiedBadge />}
@@ -515,7 +529,7 @@ function VideoCard({
         {item.caption && <p className="mt-1 break-words text-sm"><CaptionText text={item.caption}/></p>}
         <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-white/90"><span>♪</span><span className="truncate">Original audio · {soundOwnerDisplayName}</span></Link>
       </div>
-      <div className="pointer-events-auto absolute bottom-5 right-2 z-30 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
+      <div className="pointer-events-auto absolute bottom-16 right-2 z-50 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
         <div className="relative mb-2">
           {item.userId ? (
             <Link to="/profile" search={{ user: item.userId }} aria-label={`View @${item.username}'s profile`}>
