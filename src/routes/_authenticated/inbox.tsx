@@ -1,16 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, CheckCheck, Play, Search, Send } from "lucide-react";
+import { ArrowLeft, CheckCheck, Search, Send } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { Avatar } from "@/components/Avatar";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
+import { VideoThumb } from "@/components/VideoThumb";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchInbox, searchPeople, timeAgo, useFeedActions, useFollowing } from "@/lib/data";
+import { fetchFeed, fetchInbox, searchPeople, timeAgo, useFeedActions, useFollowing } from "@/lib/data";
 
 // These tables are added by the direct-chat migration.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -215,6 +216,15 @@ function InboxPage() {
     );
   }
 
+  const { data: activityVideos = [] } = useQuery({
+    queryKey: ["inbox-activity-videos", userId, items.map((item) => item.videoId).filter(Boolean).join(",")],
+    enabled: items.some((item) => !!item.videoId),
+    queryFn: async () => {
+      const ids = [...new Set(items.map((item) => item.videoId).filter((id): id is string => !!id))];
+      const results = await Promise.all(ids.map((id) => fetchFeed(userId, { id })));
+      return results.flat();
+    },
+  });
   const followers = items.filter((item) => item.text === "started following you");
   const activities = items.filter((item) => item.text !== "started following you");
   const searchResults = (peopleQuery.data ?? []).filter((person) => person.id !== userId);
@@ -315,7 +325,7 @@ function InboxPage() {
                     <span className="inline-flex items-center gap-1 font-semibold">@{item.username}{item.verified && <VerifiedBadge />}</span> {item.text}
                     <span className="ml-1 text-xs text-muted-foreground">{timeAgo(item.at)}</span>
                   </p>
-                  {item.videoId && <span className="grid h-12 w-10 place-items-center rounded bg-secondary"><Play className="h-5 w-5" /></span>}
+                  {item.videoId && activityVideos.find((video) => video.id === item.videoId) && <div className="h-14 w-10 overflow-hidden rounded"><VideoThumb item={activityVideos.find((video) => video.id === item.videoId)!} /></div>}
                 </>
               );
               const layout = "flex items-center gap-3";
