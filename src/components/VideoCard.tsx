@@ -162,9 +162,9 @@ export function VideoCard({ item, active, muted, setMuted, userId, preloadNext =
         onDurationChange={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         style={{ filter: filterCss(item.filterName) }}
-        className="h-full w-full bg-black object-cover"
+        className="h-full w-full bg-transparent object-cover"
       />
-      {active && buffering && src && <div className={cn("pointer-events-none absolute inset-0 z-[5] grid place-items-center", hasPlayedFrame ? "bg-transparent" : "bg-black")} role="status" aria-label="Loading video"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
+      {active && buffering && src && <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-transparent" role="status" aria-label="Loading video"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
       <button
         type="button"
         aria-label={paused ? "Play video" : "Pause video"}
