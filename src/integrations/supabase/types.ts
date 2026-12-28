@@ -249,6 +249,7 @@ export type Database = {
           demo_username: string | null
           id: string
           storage_path: string | null
+          thumbnail_path: string | null
           sound_source_video_id: string | null
           sound_name: string | null
           removed_at: string | null
@@ -263,6 +264,7 @@ export type Database = {
           demo_username?: string | null
           id?: string
           storage_path?: string | null
+          thumbnail_path?: string | null
           sound_source_video_id?: string | null
           sound_name?: string | null
           removed_at?: string | null
@@ -276,6 +278,7 @@ export type Database = {
           demo_username?: string | null
           id?: string
           storage_path?: string | null
+          thumbnail_path?: string | null
           sound_source_video_id?: string | null
           sound_name?: string | null
           removed_at?: string | null
