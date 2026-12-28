@@ -48,7 +48,7 @@ function OwnerPage() {
       await qc.invalidateQueries({ queryKey: ["owner-overview"] });
       toast.success("Changes saved");
     },
-    onError: () => toast.error("Could not apply moderation action"),
+    onError: (error) => toast.error(`Moderation failed: ${getErrorMessage(error)}`),
   });
 
   const usernameById = new Map((data.data?.users ?? []).map((user) => [user.id, user.username]));
