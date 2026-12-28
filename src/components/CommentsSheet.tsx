@@ -297,7 +297,7 @@ export function CommentsSheet({ videoId, userId, commentCount, onClose }: Props)
         <DrawerDescription className="sr-only">Comments and replies on this video</DrawerDescription>
         <ul className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-2">
           {isLoading && (
-            <li className="grid place-items-center py-8"><div className="tolki-loader" role="status" aria-label="Loading comments" /></li>
+            <li className="py-8 text-center text-sm text-muted-foreground" role="status">Loading comments…</li>
           )}
           {!isLoading && isError && (
             <li className="pt-10 text-center text-sm text-red-400">Could not load comments: {error instanceof Error ? error.message : (error && typeof error === "object" && "message" in error ? String(error.message) : "Please try again.")}</li>
