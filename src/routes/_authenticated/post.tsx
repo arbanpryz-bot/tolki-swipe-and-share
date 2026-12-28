@@ -153,16 +153,12 @@ function PostPage() {
   async function postNow() {
     if(!file) return;
     const payload={file,userId,caption:caption.trim(),soundId,filter:filter.toLowerCase().replace(/[^a-z]+/g,"_"),originalVolume,musicVolume,taggedUserIds:tagged.map(p=>p.id),hashtags};
-    try {
-      await startPostUpload(payload);
-      await qc.invalidateQueries({queryKey:["feed"]});
-      toast.success("Posted successfully");
-    } catch { /* The retry card remains on For You. */ }
+    void startPostUpload(payload).then(async () => { await qc.invalidateQueries({queryKey:["feed"]}); }).catch(() => undefined);
     await navigate({to:"/home",search:{}});
   }
   async function retry() {
     if(!file || !upload) return;
-    try { await retryPostUpload({file,userId,caption:caption.trim(),soundId,filter:filter.toLowerCase().replace(/[^a-z]+/g,"_"),originalVolume,musicVolume,taggedUserIds:tagged.map(p=>p.id),hashtags}); await qc.invalidateQueries({queryKey:["feed"]}); }
+    try { await retryPostUpload(); await qc.invalidateQueries({queryKey:["feed"]}); }
     catch { toast.error("Upload failed again"); }
   }
 
