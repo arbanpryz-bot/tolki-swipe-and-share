@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Camera, KeyRound, LogOut, Pencil, Trash2 } from "lucide-react";
+import { Camera, KeyRound, LogOut, Pencil, Search, Settings, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -25,6 +25,7 @@ import {
   useProfileStats,
   type FeedItem,
   useFeedActions,
+  useFollowing,
 } from "@/lib/data";
 import { normalizeUsername, usernameError } from "@/lib/username";
 import { cn } from "@/lib/utils";
@@ -73,9 +74,15 @@ function ProfilePage() {
     enabled: isOwnProfile,
     queryFn: () => fetchFeed(userId, { saved: true }),
   });
-  const [show, setShow] = useState<"mine" | "saved">("mine");
+  const [show, setShow] = useState<"mine" | "liked" | "saved">("mine");
+  const [connections, setConnections] = useState<"followers" | "following" | null>(null);
   const [dialog, setDialog] = useState<"edit" | "password" | null>(null);
   const [openVideo, setOpenVideo] = useState<FeedItem | null>(null);
+  const { data: liked = [] } = useQuery({
+    queryKey: ["feed", userId, "liked", profileId],
+    enabled: isOwnProfile,
+    queryFn: () => fetchFeed(userId, { likedBy: profileId }),
+  });
 
   async function logOut() {
     await supabase.auth.signOut();
@@ -100,7 +107,13 @@ function ProfilePage() {
           {(["following", "followers", "likes"] as const).map((key) => (
             <div key={key} className="flex flex-col-reverse">
               <dt className="text-xs capitalize text-muted-foreground">{key}</dt>
-              <dd className="text-lg font-bold">{stats ? compact(stats[key]) : "–"}</dd>
+              <dd className="text-lg font-bold">
+                {key === "followers" || key === "following" ? (
+                  <button type="button" className="hover:text-sky-400" onClick={() => setConnections(key)}>
+                    {stats ? compact(stats[key]) : "–"}
+                  </button>
+                ) : stats ? compact(stats[key]) : "–"}
+              </dd>
             </div>
           ))}
         </dl>
@@ -165,8 +178,8 @@ function ProfilePage() {
         </Button>
       </div>
 
-      <div className="mt-6 grid grid-cols-2 text-sm font-semibold">
-        {(["mine", "saved"] as const).map((key) => (
+      <div className="mt-6 grid grid-cols-3 text-sm font-semibold">
+        {(["mine", "liked", "saved"] as const).map((key) => (
           <button
             key={key}
             type="button"
@@ -174,14 +187,22 @@ function ProfilePage() {
             onClick={() => setShow(key)}
             className={cn(
               "border-b-2 pb-2",
-              show === key ? "border-primary" : "border-transparent text-muted-foreground",
+              show === key ? "border-sky-400 text-sky-400" : "border-transparent text-muted-foreground",
             )}
           >
-            {key === "mine" ? `My videos · ${videos.length}` : `Saved · ${saved.length}`}
+            {key === "mine" ? `My Videos · ${videos.length}` : key === "liked" ? `Liked Videos · ${liked.length}` : `Saved Videos · ${saved.length}`}
           </button>
         ))}
       </div>
-      {show === "saved" ? (
+      {show === "liked" ? (
+        liked.length === 0 ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">Videos you like show here.</p>
+        ) : (
+          <ul className="mt-2 grid grid-cols-3 gap-1">
+            {liked.map((v) => <li key={v.id}><VideoThumb item={v} /></li>)}
+          </ul>
+        )
+      ) : show === "saved" ? (
         saved.length === 0 ? (
           <p className="py-12 text-center text-sm text-muted-foreground">
             Videos you save with the bookmark button show here.
@@ -212,10 +233,97 @@ function ProfilePage() {
         </ul>
       )}
 
+      {connections && <ConnectionsDialog profileId={profileId} userId={userId} kind={connections} onClose={() => setConnections(null)} />}
       {dialog === "edit" && <EditProfile profile={profile} onClose={() => setDialog(null)} />}
       {dialog === "password" && <ChangePassword onClose={() => setDialog(null)} />}
+      {connections && <ConnectionsDialog profileId={profileId} userId={userId} kind={connections} onClose={() => setConnections(null)} />}
       {openVideo && <VideoEditor item={openVideo} onClose={() => setOpenVideo(null)} />}
     </div>
+  );
+}
+
+
+function ConnectionsDialog({
+  profileId,
+  userId,
+  kind,
+  onClose,
+}: {
+  profileId: string;
+  userId: string;
+  kind: "followers" | "following";
+  onClose: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const qc = useQueryClient();
+  const { data: people = [], isLoading } = useQuery({
+    queryKey: ["connections", profileId, kind],
+    queryFn: async () => {
+      const relation = kind === "followers" ? "follower_id" : "following_id";
+      const { data: links, error: linksError } = await supabase
+        .from("follows")
+        .select("follower_id, following_id")
+        .eq(kind === "followers" ? "following_id" : "follower_id", profileId);
+      if (linksError) throw linksError;
+      const ids = (links ?? []).map((row) => row[relation]);
+      if (ids.length === 0) return [];
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, username, display_name, avatar_path, is_verified")
+        .in("id", ids)
+        .order("username");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const { data: followingIds = [] } = useFollowing(userId);
+  const { follow } = useFeedActions(userId);
+  const filtered = people.filter((person) => person.username.toLowerCase().includes(search.trim().replace(/^@/, "").toLowerCase()));
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[85dvh] max-w-sm overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{kind === "followers" ? "Followers" : "Following"}</DialogTitle>
+          <DialogDescription>Public {kind} for this TOLKI profile.</DialogDescription>
+        </DialogHeader>
+        <div className="relative">
+          <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search username" className="pl-9" />
+        </div>
+        {isLoading ? <LoadingIndicator label={`Loading ${kind}`} /> : (
+          <ul className="space-y-3">
+            {filtered.map((person) => {
+              const isFollowing = followingIds.includes(person.id);
+              return (
+                <li key={person.id} className="flex items-center gap-3">
+                  <Link to="/profile" search={{ user: person.id }} onClick={onClose} className="flex min-w-0 flex-1 items-center gap-3">
+                    <Avatar path={person.avatar_path} name={person.display_name} className="h-11 w-11" />
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1 truncate text-sm font-semibold">{person.display_name}{person.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}</span>
+                      <span className="block truncate text-xs text-muted-foreground">@{person.username}</span>
+                    </span>
+                  </Link>
+                  {person.id !== userId && (
+                    <Button
+                      size="sm"
+                      variant={isFollowing ? "secondary" : "default"}
+                      onClick={() => follow.mutate(
+                        { userId: person.id, following: isFollowing },
+                        { onSettled: () => qc.invalidateQueries({ queryKey: ["connections"] }) },
+                      )}
+                    >
+                      {isFollowing ? "Following" : "Follow"}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+            {filtered.length === 0 && <li className="py-8 text-center text-sm text-muted-foreground">No users found.</li>}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
