@@ -55,7 +55,7 @@ function OwnerPage() {
         <Button onClick={() => setTab("videos")} variant={tab === "videos" ? "default" : "secondary"} className={tab === "videos" ? "bg-red-600" : ""}><Video className="mr-2 h-4 w-4" />Videos</Button>
       </div>
       {data.isLoading && <p className="py-10 text-center text-zinc-400">Loading dashboard…</p>}
-      {data.isError && <p className="py-10 break-words text-center text-red-400">Owner dashboard failed: Error {String((data.error as { status?: number; statusCode?: number; code?: string } | null)?.status ?? (data.error as { statusCode?: number; code?: string } | null)?.statusCode ?? (data.error as { code?: string } | null)?.code ?? "unknown")} — {data.error instanceof Error ? data.error.message : String(data.error)}</p>}
+      {data.isError && <p className="py-10 break-words text-center text-red-400">Owner dashboard failed: Error {String((data.error as { status?: number; statusCode?: number; code?: string } | null)?.status ?? (data.error as { statusCode?: number; code?: string } | null)?.statusCode ?? (data.error as { code?: string } | null)?.code ?? 500)} — {data.error instanceof Error ? data.error.message : String(data.error)}</p>}
       {tab === "users" && data.data?.users.map((user) => (
         <article key={user.id} className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
           <div className="min-w-0"><p className="inline-flex items-center gap-1 truncate font-semibold">@{user.username}{user.is_verified && <VerifiedBadge />}</p><p className="text-xs text-zinc-500">{user.is_banned ? "Banned" : user.is_verified ? "Verified" : "Standard user"}</p></div>
