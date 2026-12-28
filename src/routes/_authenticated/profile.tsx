@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { VideoThumb } from "@/components/VideoThumb";
 import { Button } from "@/components/ui/button";
@@ -81,7 +82,7 @@ function ProfilePage() {
     qc.clear();
   }
 
-  if (!profile) return <div className="grid h-full place-items-center text-muted-foreground">Loading…</div>;
+  if (!profile) return <LoadingIndicator label="Loading profile" />;
 
   if (!isOwnProfile) {
     const isFollowing = !!followRecord;
