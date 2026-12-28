@@ -319,12 +319,15 @@ export function useFollowing(userId: string) {
 
 // People whose name or username contains the text; everyone (first 30) when it is empty.
 export async function searchPeople(text: string) {
-  const term = text.replace(/[^\p{L}\p{N} .-]/gu, "").trim();
+  const term = text.replace(/^@/, "").trim().replace(/[%,()]/g, "");
   let query = supabase.from("profiles").select("id, username, display_name, avatar_path, is_verified");
-  if (term) query = query.or(`username.ilike."%${term}%",display_name.ilike."%${term}%"`);
-  const { data, error } = await query.order("username").limit(30);
-  if (error) throw error;
-  return data;
+  if (term) query = query.ilike("username", `%${term}%`);
+  const { data, error } = await query.order("username", { ascending: true }).limit(50);
+  if (error) {
+    console.error("[TOLKI inbox] User search failed:", error);
+    throw error;
+  }
+  return data ?? [];
 }
 
 export type InboxItem = {
@@ -340,85 +343,92 @@ export type InboxItem = {
 
 // Activity from other people: new followers, and likes and comments on this person's videos.
 export async function fetchInbox(userId: string): Promise<InboxItem[]> {
-  const newest = { ascending: false } as const;
-  const [follows, likes, comments, saves] = await Promise.all([
-    supabase
-      .from("follows")
-      .select("created_at, follower_id, profiles!follows_follower_id_fkey(username, avatar_path, is_verified)")
-      .eq("following_id", userId)
-      .order("created_at", newest)
-      .limit(30),
-    supabase
-      .from("likes")
-      .select(
-        "created_at, video_id, user_id, profiles!likes_user_id_fkey(username, avatar_path, is_verified), videos!inner(user_id)",
-      )
-      .eq("videos.user_id", userId)
-      .neq("user_id", userId)
-      .order("created_at", newest)
-      .limit(30),
-    supabase
-      .from("comments")
-      .select(
-        "id, created_at, video_id, body, parent_comment_id, profiles!comments_user_id_fkey(id, username, avatar_path, is_verified), videos!inner(user_id)",
-      )
-      .eq("videos.user_id", userId)
-      .neq("user_id", userId)
-      .order("created_at", newest)
-      .limit(30),
-    supabase
-      .from("saves")
-      .select("created_at, video_id, user_id, profiles!saves_user_id_fkey(username, avatar_path, is_verified), videos!inner(user_id)")
-      .eq("videos.user_id", userId)
-      .neq("user_id", userId)
-      .order("created_at", newest)
-      .limit(30),
-  ]);
-  const failed = follows.error ?? likes.error ?? comments.error ?? saves.error;
-  if (failed) throw failed;
-  const items: InboxItem[] = [
-    ...(follows.data ?? []).map((f) => ({
-      key: `follow-${f.follower_id}-${f.created_at}`,
-      userId: f.follower_id,
-      username: f.profiles.username,
-      avatarPath: f.profiles.avatar_path,
-      verified: Boolean(f.profiles.is_verified),
-      text: "started following you",
-      at: f.created_at,
-      videoId: null,
-    })),
-    ...(likes.data ?? []).map((l) => ({
-      key: `like-${l.video_id}-${l.user_id}-${l.created_at}`,
-      userId: l.user_id,
-      username: l.profiles.username,
-      avatarPath: l.profiles.avatar_path,
-      verified: Boolean(l.profiles.is_verified),
-      text: "liked your video",
-      at: l.created_at,
-      videoId: l.video_id,
-    })),
-    ...(comments.data ?? []).map((c) => ({
-      key: `comment-${c.id}`,
-      userId: c.profiles?.id ?? "",
-      username: c.profiles.username,
-      avatarPath: c.profiles.avatar_path,
-      verified: Boolean(c.profiles.is_verified),
-      text: c.parent_comment_id ? `replied to your comment: ${c.body}` : `commented: ${c.body}`,
-      at: c.created_at,
-      videoId: c.video_id,
-    })),
-    ...(saves.data ?? []).map((s) => ({
-      key: `save-${s.video_id}-${s.user_id}-${s.created_at}`,
-      userId: s.user_id,
-      username: s.profiles.username,
-      avatarPath: s.profiles.avatar_path,
-      verified: Boolean(s.profiles.is_verified),
-      text: "saved your video",
-      at: s.created_at,
-      videoId: s.video_id,
-    })),
-  ];
-  return items.sort((a, b) => b.at.localeCompare(a.at));
+  try {
+    // Fetch the user's own videos first. This avoids fragile PostgREST nested
+    // relationship filters and ensures each activity query targets owned videos.
+    const [followRows, videoRows] = await Promise.all([
+      supabase.from("follows").select("follower_id, created_at")
+        .eq("following_id", userId).order("created_at", { ascending: false }).limit(100),
+      supabase.from("videos").select("id").eq("user_id", userId),
+    ]);
+    if (followRows.error) throw followRows.error;
+    if (videoRows.error) throw videoRows.error;
+
+    const videoIds = (videoRows.data ?? []).map((row) => row.id);
+    const [likeRows, commentRows, saveRows] = videoIds.length ? await Promise.all([
+      supabase.from("likes").select("video_id, user_id, created_at")
+        .in("video_id", videoIds).neq("user_id", userId)
+        .order("created_at", { ascending: false }).limit(100),
+      supabase.from("comments").select("id, video_id, user_id, body, parent_comment_id, created_at")
+        .in("video_id", videoIds).neq("user_id", userId)
+        .order("created_at", { ascending: false }).limit(100),
+      supabase.from("saves").select("video_id, user_id, created_at")
+        .in("video_id", videoIds).neq("user_id", userId)
+        .order("created_at", { ascending: false }).limit(100),
+    ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
+    if (likeRows.error) throw likeRows.error;
+    if (commentRows.error) throw commentRows.error;
+    if (saveRows.error) throw saveRows.error;
+
+    const actorIds = [...new Set([
+      ...(followRows.data ?? []).map((row) => row.follower_id),
+      ...(likeRows.data ?? []).map((row) => row.user_id),
+      ...(commentRows.data ?? []).map((row) => row.user_id),
+      ...(saveRows.data ?? []).map((row) => row.user_id),
+    ])];
+    const profileResult = actorIds.length
+      ? await supabase.from("profiles").select("id, username, avatar_path, is_verified").in("id", actorIds)
+      : { data: [], error: null };
+    if (profileResult.error) throw profileResult.error;
+    const profiles = new Map((profileResult.data ?? []).map((p) => [p.id, p]));
+
+    const items: InboxItem[] = [];
+    for (const row of followRows.data ?? []) {
+      const person = profiles.get(row.follower_id);
+      if (!person) continue;
+      items.push({
+        key: `follow-${row.follower_id}-${row.created_at}`, userId: row.follower_id,
+        username: person.username, avatarPath: person.avatar_path,
+        verified: Boolean(person.is_verified), text: "started following you",
+        at: row.created_at, videoId: null,
+      });
+    }
+    for (const row of likeRows.data ?? []) {
+      const person = profiles.get(row.user_id);
+      if (!person) continue;
+      items.push({
+        key: `like-${row.video_id}-${row.user_id}-${row.created_at}`, userId: row.user_id,
+        username: person.username, avatarPath: person.avatar_path,
+        verified: Boolean(person.is_verified), text: "liked your video",
+        at: row.created_at, videoId: row.video_id,
+      });
+    }
+    for (const row of commentRows.data ?? []) {
+      const person = profiles.get(row.user_id);
+      if (!person) continue;
+      items.push({
+        key: `comment-${row.id}`, userId: row.user_id,
+        username: person.username, avatarPath: person.avatar_path,
+        verified: Boolean(person.is_verified),
+        text: row.parent_comment_id ? `replied to your comment: ${row.body}` : `commented: ${row.body}`,
+        at: row.created_at, videoId: row.video_id,
+      });
+    }
+    for (const row of saveRows.data ?? []) {
+      const person = profiles.get(row.user_id);
+      if (!person) continue;
+      items.push({
+        key: `save-${row.video_id}-${row.user_id}-${row.created_at}`, userId: row.user_id,
+        username: person.username, avatarPath: person.avatar_path,
+        verified: Boolean(person.is_verified), text: "saved your video",
+        at: row.created_at, videoId: row.video_id,
+      });
+    }
+    return items.sort((a, b) => b.at.localeCompare(a.at));
+  } catch (error) {
+    console.error("[TOLKI inbox] Failed to load followers/activities:", error);
+    throw error;
+  }
 }
 
 export function timeAgo(iso: string) {
