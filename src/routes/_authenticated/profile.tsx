@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Camera, KeyRound, LogOut, Pencil, Search, Trash2 } from "lucide-react";
+import { Camera, KeyRound, LogOut, Pencil, Search, Settings, Trash2, UserRoundPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
@@ -15,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
-import { changeUsername } from "@/lib/account.functions";
+import { changeUsername, deleteMyAccount } from "@/lib/account.functions";
 import {
   compact,
   fetchFeed,
@@ -28,7 +29,11 @@ import {
   useFollowing,
 } from "@/lib/data";
 import { normalizeUsername, usernameError } from "@/lib/username";
+import { DEFAULT_SETTINGS, useMySettings, useSaveSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as unknown as SupabaseClient<any, "public", any>;
 
 type ProfileSearch = { user?: string };
 
@@ -76,6 +81,7 @@ function ProfilePage() {
   });
   const [show, setShow] = useState<"mine" | "liked" | "saved">("mine");
   const [connections, setConnections] = useState<"followers" | "following" | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [dialog, setDialog] = useState<"edit" | "password" | null>(null);
   const [openVideo, setOpenVideo] = useState<FeedItem | null>(null);
   const { data: liked = [] } = useQuery({
@@ -145,17 +151,22 @@ function ProfilePage() {
 
   return (
     <div className="p-4">
-      <header className="flex items-center gap-4">
-        <Avatar
-          path={profile.avatar_path}
-          name={profile.display_name}
-          className="h-24 w-24 text-4xl ring-2 ring-primary ring-offset-2 ring-offset-background"
-        />
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
-          <p className="flex items-center gap-1 truncate text-muted-foreground">@{profile.username}{profile.is_verified && <VerifiedBadge />}</p>
-          {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-4">
+          <Avatar
+            path={profile.avatar_path}
+            name={profile.display_name}
+            className="h-24 w-24 shrink-0 text-4xl ring-2 ring-primary ring-offset-2 ring-offset-background"
+          />
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
+            <p className="flex items-center gap-1 truncate text-muted-foreground">@{profile.username}{profile.is_verified && <VerifiedBadge />}</p>
+            {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
+          </div>
         </div>
+        <button type="button" onClick={() => setSettingsOpen(true)} aria-label="Settings" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-secondary">
+          <Settings className="h-5 w-5" />
+        </button>
       </header>
 
       <dl className="mt-5 grid grid-cols-3 divide-x divide-border text-center">
@@ -235,6 +246,7 @@ function ProfilePage() {
       )}
 
       {connections && <ConnectionsDialog profileId={profileId} userId={userId} kind={connections} onClose={() => setConnections(null)} />}
+      {settingsOpen && <SettingsDialog userId={userId} username={profile.username} onClose={() => setSettingsOpen(false)} onEdit={() => { setSettingsOpen(false); setDialog("edit"); }} onPassword={() => { setSettingsOpen(false); setDialog("password"); }} onLogout={logOut} />}
       {dialog === "edit" && <EditProfile profile={profile} onClose={() => setDialog(null)} />}
       {dialog === "password" && <ChangePassword onClose={() => setDialog(null)} />}
       {connections && <ConnectionsDialog profileId={profileId} userId={userId} kind={connections} onClose={() => setConnections(null)} />}
@@ -243,6 +255,148 @@ function ProfilePage() {
   );
 }
 
+
+
+function SettingsDialog({
+  userId,
+  username,
+  onClose,
+  onEdit,
+  onPassword,
+  onLogout,
+}: {
+  userId: string;
+  username: string;
+  onClose: () => void;
+  onEdit: () => void;
+  onPassword: () => void;
+  onLogout: () => void;
+}) {
+  const qc = useQueryClient();
+  const { data: settings = DEFAULT_SETTINGS } = useMySettings(userId);
+  const saveSettings = useSaveSettings(userId);
+  const deleteAccount = useServerFn(deleteMyAccount);
+  const [language, setLanguage] = useState(() => localStorage.getItem("tolki_language") ?? "English");
+  const [showBlocked, setShowBlocked] = useState(false);
+  const blockedQuery = useQuery({
+    queryKey: ["blocked-accounts", userId],
+    enabled: showBlocked,
+    queryFn: async () => {
+      const { data: rows, error } = await db.from("blocked_accounts").select("blocked_id").eq("blocker_id", userId);
+      if (error) throw error;
+      const ids = (rows ?? []).map((row: { blocked_id: string }) => row.blocked_id);
+      if (!ids.length) return [];
+      const { data, error: profileError } = await db.from("profiles").select("id, username, display_name, avatar_path, is_verified").in("id", ids);
+      if (profileError) throw profileError;
+      return data ?? [];
+    },
+  });
+  const unblock = useMutation({
+    mutationFn: async (blockedId: string) => {
+      const { error } = await db.from("blocked_accounts").delete().eq("blocker_id", userId).eq("blocked_id", blockedId);
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["blocked-accounts", userId] }),
+  });
+
+  async function signOutTo(path: string) {
+    await supabase.auth.signOut();
+    window.location.href = path;
+  }
+
+  async function removeAccount() {
+    if (!window.confirm("Permanently delete your TOLKI account, profile, videos and account data? This cannot be undone.")) return;
+    const result = await deleteAccount();
+    if (!result.ok) return toast.error(result.error);
+    await supabase.auth.signOut();
+    qc.clear();
+    window.location.href = "/";
+  }
+
+  const switches = [
+    ["privateAccount", "Private account", "Only approved followers can see your profile."],
+    ["push", "Notifications", "Turn TOLKI notifications on or off."],
+    ["darkMode", "Dark mode", "Use TOLKI's dark appearance."],
+  ] as const;
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90dvh] max-w-sm overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Settings</DialogTitle>
+          <DialogDescription>Account and app preferences for @{username}.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Button variant="secondary" className="w-full justify-start" onClick={onEdit}><Pencil /> Edit Profile</Button>
+          <Button variant="secondary" className="w-full justify-start" onClick={() => void signOutTo("/signin")}><UserRoundPlus /> Switch Account</Button>
+          <Button variant="secondary" className="w-full justify-start" onClick={() => void signOutTo("/signup")}><UserRoundPlus /> Add Account</Button>
+          <Button variant="secondary" className="w-full justify-start" onClick={onPassword}><KeyRound /> Change Password</Button>
+          <Button variant="secondary" className="w-full justify-start" onClick={() => setShowBlocked((value) => !value)}>Blocked Accounts</Button>
+          {showBlocked && (
+            <div className="rounded-lg border border-border p-3">
+              {blockedQuery.isLoading ? <LoadingIndicator label="Loading blocked accounts" /> : (blockedQuery.data ?? []).length === 0 ? (
+                <p className="text-sm text-muted-foreground">You have not blocked anyone.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {(blockedQuery.data ?? []).map((person: { id: string; username: string; display_name: string; avatar_path: string | null }) => (
+                    <li key={person.id} className="flex items-center gap-2">
+                      <Avatar path={person.avatar_path} name={person.display_name} className="h-9 w-9" />
+                      <span className="min-w-0 flex-1 truncate text-sm">@{person.username}</span>
+                      <Button size="sm" variant="secondary" onClick={() => unblock.mutate(person.id)}>Unblock</Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          <div className="space-y-3 rounded-lg border border-border p-3">
+            {switches.map(([key, label, description]) => (
+              <label key={key} className="flex items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{description}</span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={settings[key]}
+                  onChange={(event) => {
+                    const next = { ...settings, [key]: event.target.checked };
+                    saveSettings.mutate(next);
+                    if (key === "darkMode") document.documentElement.classList.toggle("light", !event.target.checked);
+                  }}
+                  className="h-5 w-5 accent-sky-400"
+                />
+              </label>
+            ))}
+          </div>
+          <label className="block rounded-lg border border-border p-3">
+            <span className="mb-2 block text-sm font-semibold">Language</span>
+            <select
+              value={language}
+              onChange={(event) => {
+                setLanguage(event.target.value);
+                localStorage.setItem("tolki_language", event.target.value);
+              }}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option>English</option>
+              <option>Luganda</option>
+              <option>Swahili</option>
+              <option>French</option>
+              <option>Arabic</option>
+            </select>
+          </label>
+          <div className="rounded-lg border border-border p-3">
+            <p className="text-sm font-semibold">Help / About TOLKI</p>
+            <p className="mt-1 text-xs text-muted-foreground">TOLKI — Just Watch. Share short videos, follow creators and chat with friends.</p>
+          </div>
+          <Button variant="secondary" className="w-full justify-start" onClick={onLogout}><LogOut /> Log Out</Button>
+          <Button variant="destructive" className="w-full" onClick={() => void removeAccount()}>Delete Account</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function ConnectionsDialog({
   profileId,
