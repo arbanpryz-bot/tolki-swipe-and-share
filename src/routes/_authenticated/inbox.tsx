@@ -65,7 +65,7 @@ function InboxPage() {
         .select("id, user_low, user_high, updated_at")
         .or(`user_low.eq.${userId},user_high.eq.${userId}`)
         .order("updated_at", { ascending: false });
-      if (error) throw error;
+      if (error) { console.error("[TOLKI inbox] Chats query failed:", error); throw error; }
       if (!conversations?.length) return [];
       const otherIds = conversations.map((conversation: { user_low: string; user_high: string }) =>
         conversation.user_low === userId ? conversation.user_high : conversation.user_low,
@@ -76,9 +76,9 @@ function InboxPage() {
         db.from("messages").select("conversation_id, body, sender_id, created_at").in("conversation_id", ids).order("created_at", { ascending: false }).limit(300),
         db.from("messages").select("conversation_id").in("conversation_id", ids).neq("sender_id", userId).is("seen_at", null),
       ]);
-      if (profilesResult.error) throw profilesResult.error;
-      if (messagesResult.error) throw messagesResult.error;
-      if (unreadResult.error) throw unreadResult.error;
+      if (profilesResult.error) { console.error("[TOLKI inbox] Chat profiles failed:", profilesResult.error); throw profilesResult.error; }
+      if (messagesResult.error) { console.error("[TOLKI inbox] Chat messages failed:", messagesResult.error); throw messagesResult.error; }
+      if (unreadResult.error) { console.error("[TOLKI inbox] Unread chat count failed:", unreadResult.error); throw unreadResult.error; }
       const profiles = new Map((profilesResult.data ?? []).map((person: Person) => [person.id, person]));
       const latest = new Map<string, { body: string; created_at: string }>();
       for (const message of messagesResult.data ?? []) {
@@ -152,7 +152,7 @@ function InboxPage() {
 
   async function openChat(person: Person) {
     const { data, error } = await db.rpc("get_or_create_direct_conversation", { p_other_user: person.id });
-    if (error) return;
+    if (error) { console.error("[TOLKI inbox] Could not open chat:", error); return; }
     setSearch("");
     setActiveChat({ ...person, conversationId: data });
     void qc.invalidateQueries({ queryKey: ["direct-conversations", userId] });
@@ -250,6 +250,8 @@ function InboxPage() {
           {search.trim().length >= 2 && (
             <ul className="mt-3 space-y-3">
               {peopleQuery.isLoading && <li><LoadingIndicator label="Searching users" /></li>}
+              {peopleQuery.isError && <li className="py-3 text-center text-sm text-destructive">Could not search users. Try again.</li>}
+              {!peopleQuery.isLoading && !peopleQuery.isError && searchResults.length === 0 && <li className="py-3 text-center text-sm text-muted-foreground">No users found.</li>}
               {searchResults.map((person) => (
                 <li key={person.id}>
                   <button type="button" onClick={() => void openChat(person)} className="flex w-full items-center gap-3 text-left">
@@ -265,7 +267,7 @@ function InboxPage() {
             </ul>
           )}
           <h2 className="mt-6 text-sm font-semibold">Recent chats</h2>
-          {chatsQuery.isLoading ? <LoadingIndicator label="Loading chats" /> : (
+          {chatsQuery.isLoading ? <LoadingIndicator label="Loading chats" /> : chatsQuery.isError ? <p className="py-6 text-center text-sm text-destructive">Could not load chats. Try again.</p> : (
             <ul className="mt-3 space-y-4">
               {(chatsQuery.data ?? []).map((chat) => (
                 <li key={chat.conversationId}>
@@ -289,7 +291,7 @@ function InboxPage() {
         <>
           {isLoading && <LoadingIndicator label="Loading new followers" />}
           {isError && <p className="py-8 text-center text-sm text-muted-foreground">Could not load followers. Try again.</p>}
-          {!isLoading && followers.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">New followers will appear here.</p>}
+          {!isLoading && followers.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No new followers yet</p>}
           <ul className="mt-4 space-y-4">
             {followers.map((item) => {
               const alreadyFollowing = followingIds.includes(item.userId);
@@ -316,7 +318,7 @@ function InboxPage() {
         <>
           {isLoading && <LoadingIndicator label="Loading activities" />}
           {isError && <p className="py-8 text-center text-sm text-muted-foreground">Could not load activity. Try again.</p>}
-          {!isLoading && activities.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Likes, comments and replies will appear here.</p>}
+          {!isLoading && activities.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No activities yet</p>}
           <ul className="mt-4 space-y-4">
             {activities.map((item) => {
               const video = activityVideos.find((candidate) => candidate.id === item.videoId);
