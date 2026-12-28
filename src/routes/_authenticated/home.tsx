@@ -271,6 +271,7 @@ function VideoCard({
   const [thumbnail, setThumbnail] = useState<string | null>(() => videoFrameCache.get(item.id) ?? null);
   const poster = storedThumbnail ?? thumbnail ?? avatarSigned ?? undefined;
   const [showPoster, setShowPoster] = useState(true);
+  const frameCallback = useRef<number | null>(null);
   const thumbnailSaved = useRef(false);
   const lastFrameSecond = useRef(-1);
   const [paused, setPaused] = useState(false);
@@ -283,8 +284,32 @@ function VideoCard({
 
   useEffect(() => {
     setShowPoster(true);
-    if (src && !videoFrameCache.has(item.id)) setBuffering(true);
+    if (frameCallback.current !== null && video.current?.cancelVideoFrameCallback) video.current.cancelVideoFrameCallback(frameCallback.current);
+    frameCallback.current = null;
+    if (src) setBuffering(true);
   }, [src, item.id]);
+
+  function revealVideoAfterFrame(el: HTMLVideoElement) {
+    // `playing` can fire before the first decoded frame is painted. Keep the
+    // poster above the video until a real frame at a positive timestamp exists.
+    if (el.currentTime <= 0 || el.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+    if (typeof el.requestVideoFrameCallback === "function") {
+      if (frameCallback.current !== null) return;
+      frameCallback.current = el.requestVideoFrameCallback((_now, metadata) => {
+        frameCallback.current = null;
+        if (el.currentTime > 0 && metadata.mediaTime > 0 && !el.paused && !el.ended) {
+          setBuffering(false);
+          setShowPoster(false);
+        }
+      });
+      return;
+    }
+    // Fallback for browsers without requestVideoFrameCallback.
+    if (el.currentTime > 0 && !el.paused && !el.ended) {
+      setBuffering(false);
+      setShowPoster(false);
+    }
+  }
 
   useEffect(() => {
     const el = video.current;
@@ -373,8 +398,8 @@ function VideoCard({
         poster={poster}
         onWaiting={() => { setBuffering(true); setShowPoster(true); }}
         onStalled={() => { setBuffering(true); setShowPoster(true); }}
-        onCanPlay={() => setBuffering(false)}
-        onPlaying={() => { setBuffering(false); setShowPoster(false); }}
+        onCanPlay={() => { /* Keep poster visible until a frame is actually rendered. */ }}
+        onPlaying={(e) => revealVideoAfterFrame(e.currentTarget)}
         onLoadedData={(e) => {
           setBuffering(false);
           if (!videoFrameCache.has(item.id)) {
@@ -422,6 +447,7 @@ function VideoCard({
         onTimeUpdate={(e) => {
           const time = e.currentTarget.currentTime;
           setCurrentTime(time);
+          if (time > 0) revealVideoAfterFrame(e.currentTarget);
           if (Math.floor(time) !== lastFrameSecond.current && e.currentTarget.readyState >= 2) {
             lastFrameSecond.current = Math.floor(time);
             try {
@@ -440,10 +466,12 @@ function VideoCard({
           }
           if (audio.current && item.soundSourceVideoId && Math.abs(audio.current.currentTime - time) > 0.8) audio.current.currentTime = time;
         }}
-        style={{ filter: filterCss(item.filterName) }}
-        className="absolute inset-0 h-full w-full bg-transparent object-cover"
+        style={{ filter: filterCss(item.filterName), backgroundColor: "transparent" }}
+        className="absolute inset-0 z-[3] h-full w-full bg-transparent object-cover"
       />
-      {poster && <img src={poster} alt="" aria-hidden="true" className={cn("pointer-events-none absolute inset-0 z-[4] h-full w-full object-cover transition-opacity duration-300", showPoster ? "opacity-100" : "opacity-0")} />}
+      <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 z-[4] overflow-hidden transition-opacity duration-150", showPoster ? "opacity-100" : "opacity-0")}>
+        {poster ? <img src={poster} alt="" className="h-full w-full object-cover" /> : <div className="h-full w-full bg-gradient-to-br from-slate-800 via-slate-900 to-neutral-800" />}
+      </div>
       {buffering && active && src && <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-transparent" aria-label="Loading video" role="status"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
       {item.soundSourceVideoId && soundUrl && <audio ref={audio} src={soundUrl} preload="auto" />}
       <button
