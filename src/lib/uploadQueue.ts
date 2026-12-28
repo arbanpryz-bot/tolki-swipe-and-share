@@ -7,7 +7,9 @@ export type UploadState = {
   progress: number;
   status: "uploading" | "saving" | "success" | "failed";
   error?: string;
+  payload: PostPayload;
 };
+type PostPayload = { file: File; userId: string; caption: string; soundId?: string | null; filter: string; originalVolume: number; musicVolume: number; taggedUserIds: string[]; hashtags: string[] };
 let state: UploadState | null = null;
 const listeners = new Set<() => void>();
 function emit() { for (const listener of listeners) listener(); }
@@ -21,19 +23,15 @@ function update(next: Partial<UploadState>) {
   state = { ...state, ...next };
   emit();
 }
-export async function startPostUpload(input: {
-  file: File; userId: string; caption: string; soundId?: string | null;
-  filter: string; originalVolume: number; musicVolume: number;
-  taggedUserIds: string[]; hashtags: string[];
-}) {
+export async function startPostUpload(input: PostPayload) {
   if (state?.status === "uploading" || state?.status === "saving") throw new Error("A post is already uploading");
   const id = crypto.randomUUID();
   const preview = URL.createObjectURL(input.file);
-  state = { id, file: input.file, preview, progress: 0, status: "uploading" };
+  state = { id, file: input.file, preview, progress: 0, status: "uploading", payload: input };
   emit();
   return uploadCurrent(input);
 }
-async function uploadCurrent(input: Parameters<typeof startPostUpload>[0]) {
+async function uploadCurrent(input: PostPayload) {
   if (!state) throw new Error("No upload to retry");
   const current = state;
   try {
@@ -82,10 +80,10 @@ async function uploadCurrent(input: Parameters<typeof startPostUpload>[0]) {
     throw error;
   }
 }
-export async function retryPostUpload(input: Parameters<typeof startPostUpload>[0]) {
+export async function retryPostUpload() {
   if (!state || state.status !== "failed") return;
   update({ status: "uploading", progress: 0, error: undefined });
-  return uploadCurrent(input);
+  return uploadCurrent(state.payload);
 }
 export function dismissUpload() {
   if (state) URL.revokeObjectURL(state.preview);
