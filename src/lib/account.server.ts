@@ -45,3 +45,35 @@ export async function changeUsernameFor(userId: string, raw: string): Promise<Re
   }
   return { ok: true, username };
 }
+
+
+/** Permanently delete the authenticated user's own account and uploaded media. */
+export async function deleteAccountFor(userId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [profileResult, videosResult] = await Promise.all([
+    supabaseAdmin.from("profiles").select("avatar_path").eq("id", userId).maybeSingle(),
+    supabaseAdmin.from("videos").select("storage_path").eq("user_id", userId),
+  ]);
+  if (profileResult.error || videosResult.error) {
+    return { ok: false, error: "Could not prepare account deletion. Try again." };
+  }
+
+  const videoPaths = (videosResult.data ?? [])
+    .map((video) => video.storage_path)
+    .filter((path): path is string => !!path);
+  if (videoPaths.length) {
+    const { error } = await supabaseAdmin.storage.from("videos").remove(videoPaths);
+    if (error) return { ok: false, error: "Could not remove uploaded videos. Try again." };
+  }
+  const avatarPath = profileResult.data?.avatar_path;
+  if (avatarPath) {
+    const { error } = await supabaseAdmin.storage.from("avatars").remove([avatarPath]);
+    if (error) return { ok: false, error: "Could not remove profile photo. Try again." };
+  }
+
+  const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
+  if (error) {
+    console.error("account deletion:", error.message);
+    return { ok: false, error: "Account deletion failed. Contact TOLKI support." };
+  }
+  return { ok: true };
+}
