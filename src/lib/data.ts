@@ -78,6 +78,7 @@ export type FeedItem = {
   caption: string;
   soundSourceVideoId: string | null;
   soundName: string | null;
+  filterName: string;
   verified: boolean;
   views: number;
   likes: number;
@@ -104,7 +105,7 @@ export type FeedFilter = {
 };
 
 const VIDEO_COLUMNS =
-  "id, user_id, storage_path, video_url, demo_username, caption, sound_source_video_id, sound_name, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)";
+  "id, user_id, storage_path, video_url, demo_username, caption, sound_source_video_id, sound_name, filter_name, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)";
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
@@ -186,6 +187,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     caption: v.caption,
     soundSourceVideoId: v.sound_source_video_id ?? null,
     soundName: v.sound_name ?? null,
+    filterName: v.filter_name ?? "normal",
     verified: Boolean(v.profiles?.is_verified),
     views: v.views,
     likes: v.likes[0]?.count ?? 0,
