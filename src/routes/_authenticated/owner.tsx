@@ -17,6 +17,15 @@ export const Route = createFileRoute("/_authenticated/owner")({
   component: OwnerPage,
 });
 
+function getErrorMessage(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message.length > 0) return message;
+  }
+  if (error instanceof Error) return error.message;
+  return typeof error === "string" ? error : "Unknown error";
+}
+
 function OwnerPage() {
   const { owner } = Route.useSearch();
   const navigate = useNavigate();
@@ -42,6 +51,8 @@ function OwnerPage() {
     onError: () => toast.error("Could not apply moderation action"),
   });
 
+  const usernameById = new Map((data.data?.users ?? []).map((user) => [user.id, user.username]));
+
   if (!allowed) return null;
 
   return (
@@ -55,7 +66,7 @@ function OwnerPage() {
         <Button onClick={() => setTab("videos")} variant={tab === "videos" ? "default" : "secondary"} className={tab === "videos" ? "bg-red-600" : ""}><Video className="mr-2 h-4 w-4" />Videos</Button>
       </div>
       {data.isLoading && <p className="py-10 text-center text-zinc-400">Loading dashboard…</p>}
-      {data.isError && <p className="py-10 break-words text-center text-red-400">Owner dashboard failed: Error {String((data.error as { status?: number; statusCode?: number; code?: string } | null)?.status ?? (data.error as { statusCode?: number; code?: string } | null)?.statusCode ?? (data.error as { code?: string } | null)?.code ?? 500)} — {data.error instanceof Error ? data.error.message : String(data.error)}</p>}
+      {data.isError && <p className="py-10 break-words text-center text-red-400">Owner dashboard failed: Error {String((data.error as { status?: number; statusCode?: number; code?: string } | null)?.status ?? (data.error as { statusCode?: number; code?: string } | null)?.statusCode ?? (data.error as { code?: string } | null)?.code ?? 500)} — {getErrorMessage(data.error)}</p>}
       {tab === "users" && data.data?.users.map((user) => (
         <article key={user.id} className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
           <div className="min-w-0"><p className="inline-flex items-center gap-1 truncate font-semibold">@{user.username}{user.is_verified && <VerifiedBadge />}</p><p className="text-xs text-zinc-500">{user.is_banned ? "Banned" : user.is_verified ? "Verified" : "Standard user"}</p></div>
@@ -67,7 +78,7 @@ function OwnerPage() {
       ))}
       {tab === "videos" && data.data?.videos.map((video) => (
         <article key={video.id} className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-          <div className="min-w-0"><p className="truncate font-semibold">{video.profiles?.username ? "@" + video.profiles.username : "TOLKI video"}</p><p className="truncate text-xs text-zinc-500">{video.caption || "No caption"}</p><p className="text-xs text-zinc-600">{video.removed_at ? "Removed" : "Public"}</p></div>
+          <div className="min-w-0"><p className="truncate font-semibold">{usernameById.get(video.user_id) ? "@" + usernameById.get(video.user_id) : "TOLKI video"}</p><p className="truncate text-xs text-zinc-500">{video.caption || "No caption"}</p><p className="text-xs text-zinc-600">{video.removed_at ? "Removed" : "Public"}</p></div>
           <Button size="icon" variant="secondary" aria-label="Remove or restore video" onClick={() => moderate.mutate({ action: "remove-video", targetId: video.id, value: !video.removed_at })}>{video.removed_at ? <RotateCcw /> : <Trash2 className="text-red-500" />}</Button>
         </article>
       ))}
