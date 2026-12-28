@@ -75,7 +75,7 @@ function HomePage() {
     [isLoading, first, list.data],
   );
   const displayedFeed = useMemo(() => {
-    if (following || feed.length < 2) return feed.map((item) => ({ item, cycle: 0 }));
+    if (following || feed.length === 0) return feed.map((item) => ({ item, cycle: 0 }));
     const result: Array<{ item: FeedItem; cycle: number }> = [];
     for (let cycle = 0; cycle < cycles; cycle++) {
       const batch = [...feed];
