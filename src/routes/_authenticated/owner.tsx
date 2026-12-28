@@ -25,7 +25,7 @@ function OwnerPage() {
   const [tab, setTab] = useState<"users" | "videos">("users");
   const data = useQuery({
     queryKey: ["owner-overview"],
-    queryFn: () => loadOwnerOverview({ data: { ownerToken: owner! } }),
+    queryFn: () => loadOwnerOverview({ data: {} }),
     enabled: allowed,
   });
   useEffect(() => {
@@ -34,7 +34,7 @@ function OwnerPage() {
 
   const moderate = useMutation({
     mutationFn: (args: { action: "verify" | "ban" | "remove-video"; targetId: string; value: boolean }) =>
-      ownerModerate({ data: { ...args, ownerToken: owner! } }),
+      ownerModerate({ data: args }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["owner-overview"] });
       toast.success("Changes saved");
