@@ -198,7 +198,23 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     if (filter.ids) legacyQuery = filter.ids.length ? legacyQuery.in("id", filter.ids) : legacyQuery.eq("id", "00000000-0000-0000-0000-000000000000");
     if (filter.search) legacyQuery = legacyQuery.ilike("caption", `%${escapeLike(filter.search)}%`);
     if (filter.trending) legacyQuery = legacyQuery.order("views", { ascending: false });
-    const legacyVideos = await legacyQuery.order("created_at", { ascending: false }).order("id").limit(1000);
+    let legacyVideos = await legacyQuery.order("created_at", { ascending: false }).order("id").limit(1000);
+    if (legacyVideos.error && /thumbnail_path/i.test(`${legacyVideos.error.message} ${legacyVideos.error.details ?? ""}`)) {
+      // The thumbnail migration may not have been applied to this Supabase project yet.
+      let minimalQuery = supabase.from("videos").select(
+        "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)",
+      );
+      if (filter.mine) minimalQuery = minimalQuery.eq("user_id", userId);
+      if (filter.creatorId) minimalQuery = minimalQuery.eq("user_id", filter.creatorId);
+      if (filter.following) minimalQuery = minimalQuery.in("user_id", [...following]);
+      if (filter.saved) minimalQuery = minimalQuery.in("id", savedOrder.slice(0, 200));
+      if (filter.likedBy) minimalQuery = minimalQuery.in("id", likedOrder.slice(0, 200));
+      if (filter.id) minimalQuery = minimalQuery.eq("id", filter.id);
+      if (filter.ids) minimalQuery = filter.ids.length ? minimalQuery.in("id", filter.ids) : minimalQuery.eq("id", "00000000-0000-0000-0000-000000000000");
+      if (filter.search) minimalQuery = minimalQuery.ilike("caption", `%${escapeLike(filter.search)}%`);
+      if (filter.trending) minimalQuery = minimalQuery.order("views", { ascending: false });
+      legacyVideos = await minimalQuery.order("created_at", { ascending: false }).order("id").limit(1000) as typeof legacyVideos;
+    }
     if (legacyVideos.error) throw legacyVideos.error;
     videos = legacyVideos as unknown as typeof videos;
   }
