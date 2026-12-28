@@ -6,7 +6,7 @@ import { getOwnerOverview, moderateOwner } from "./owner.server";
 export const loadOwnerOverview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({}).parse(d))
-  .handler(({ context }) => getOwnerOverview(context.supabase));
+  .handler(({ context }) => getOwnerOverview(context.supabase, context.userId));
 
 export const ownerModerate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
