@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Crown, ShieldCheck, ShieldOff, Trash2, RotateCcw, Users, Video } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { Button } from "@/components/ui/button";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { loadOwnerOverview, ownerModerate } from "@/lib/owner.functions";
@@ -66,7 +67,7 @@ function OwnerPage() {
         <Button onClick={() => setTab("videos")} variant={tab === "videos" ? "default" : "secondary"} className={tab === "videos" ? "bg-red-600" : ""}><Video className="mr-2 h-4 w-4" />Videos</Button>
       </div>
       {moderate.isError && <p role="alert" className="mb-4 break-words rounded-lg border border-red-800 bg-red-950 p-3 text-sm text-red-300">Moderation failed: {getErrorMessage(moderate.error)}</p>}
-      {data.isLoading && <p className="py-10 text-center text-zinc-400">Loading dashboard…</p>}
+      {data.isLoading && <LoadingIndicator label="Loading owner dashboard" />}
       {data.isError && <p className="py-10 break-words text-center text-red-400">Owner dashboard failed: Error {String((data.error as { status?: number; statusCode?: number; code?: string } | null)?.status ?? (data.error as { statusCode?: number; code?: string } | null)?.statusCode ?? (data.error as { code?: string } | null)?.code ?? 500)} — {getErrorMessage(data.error)}</p>}
       {tab === "users" && data.data?.users.map((user) => (
         <article key={user.id} className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
