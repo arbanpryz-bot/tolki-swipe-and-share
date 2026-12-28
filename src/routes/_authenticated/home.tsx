@@ -26,7 +26,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { compact, fetchFeed, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-type HomeSearch = { tab?: "following"; v?: string };\nconst EMPTY_FEED: FeedItem[] = [];
+type HomeSearch = { tab?: "following"; v?: string };
+const EMPTY_FEED: FeedItem[] = [];
 
 export const Route = createFileRoute("/_authenticated/home")({
   validateSearch: (search: Record<string, unknown>): HomeSearch => ({
