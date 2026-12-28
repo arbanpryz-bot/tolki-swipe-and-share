@@ -20,7 +20,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
   const [replyParent, setReplyParent] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
-  const { data: comments = [], isLoading } = useQuery({
+  const { data: comments = [], isLoading, isError, error } = useQuery({
     queryKey: ["comments", videoId],
     enabled: !!videoId,
     queryFn: async () => {
@@ -30,7 +30,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
         .eq("video_id", videoId ?? "")
         .order("created_at")
         .order("id")
-        .limit(500);
+        ;
       if (error) throw error;
       return data;
     },
@@ -115,7 +115,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
             @{name}
             {c.profiles?.is_verified && <VerifiedBadge className="h-3.5 w-3.5" />}
-            {c.updated_at && " · edited"}
+            {c.updated_at && " · edited"} · {new Date(c.created_at).toLocaleString()}
           </p>
           <p className="break-words text-sm">{c.body}</p>
           <div className="mt-1 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
@@ -198,7 +198,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
           {isLoading && (
             <li className="grid place-items-center py-8"><div className="tolki-loader" role="status" aria-label="Loading comments" /></li>
           )}
-          {!isLoading && roots.length === 0 && (
+          {!isLoading && isError && (\n            <li className="pt-10 text-center text-sm text-red-400">Could not load comments: {error instanceof Error ? error.message : "Please try again."}</li>\n          )}\n          {!isLoading && !isError && roots.length === 0 && (
             <li className="pt-10 text-center text-sm text-muted-foreground">No comments yet. Be the first.</li>
           )}
           {roots.map((comment) => renderComment(comment))}
