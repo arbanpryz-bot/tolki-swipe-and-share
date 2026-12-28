@@ -30,6 +30,7 @@ function PostPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const cameraVideo = useRef<HTMLVideoElement>(null);
+  const soundPreviewAudio = useRef<HTMLAudioElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -44,6 +45,8 @@ function PostPage() {
   const [cameraError, setCameraError] = useState("");
   const [soundId, setSoundId] = useState<string | null>(sound ?? null);
   const [soundSearch, setSoundSearch] = useState("");
+  const [soundPreviewUrl, setSoundPreviewUrl] = useState<string | null>(null);
+  const [previewingSound, setPreviewingSound] = useState<string | null>(null);
   const [showSounds, setShowSounds] = useState(false);
   const [originalVolume, setOriginalVolume] = useState(1);
   const [musicVolume, setMusicVolume] = useState(1);
@@ -55,7 +58,7 @@ function PostPage() {
   const sounds = useQuery({
     queryKey: ["post-sounds", soundSearch],
     queryFn: async () => {
-      let q = supabase.from("videos").select("id,sound_name,user_id,profiles!videos_user_id_fkey(username,avatar_path,is_verified)").not("sound_name", "is", null).order("created_at", { ascending: false }).limit(50);
+      let q = supabase.from("videos").select("id,sound_name,user_id,storage_path,video_url,profiles!videos_user_id_fkey(username,avatar_path,is_verified)").not("sound_name", "is", null).order("created_at", { ascending: false }).limit(50);
       if (soundSearch.trim()) q = q.ilike("sound_name", `%${soundSearch.trim().replace(/[%_]/g,"")}%`);
       const {data,error}=await q; if(error) throw error; return data ?? [];
     },
@@ -133,7 +136,8 @@ function PostPage() {
     ctx.filter=FILTERS.find(x=>x[0]===filter)?.[1] ?? "none";
     ctx.drawImage(video,0,0);
     const still=canvas.captureStream(24);
-    const recorder=new MediaRecorder(still,{mimeType: MediaRecorder.isTypeSupported("video/webm")?"video/webm":""});
+    const photoMime=MediaRecorder.isTypeSupported("video/webm")?"video/webm":undefined;
+    const recorder=new MediaRecorder(still,photoMime?{mimeType:photoMime}:undefined);
     const chunks:Blob[]=[]; recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
     recorder.onstop=()=>{const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});setFile(new File([blob],`tolki-photo-${Date.now()}.webm`,{type:blob.type}));still.getTracks().forEach(t=>t.stop());stopCamera();setCameraOpen(false);};
     recorder.start(); window.setTimeout(()=>recorder.stop(),3000);
@@ -150,6 +154,12 @@ function PostPage() {
     setFile(picked);
   }
   function chooseHashtag(tag:string) { setCaption(value=>value.replace(/#[a-zA-Z0-9_]*$/, `#${tag} `)); }
+  async function previewSound(row: {id:string;video_url:string|null;storage_path:string|null}) {
+    const url = row.video_url ?? (row.storage_path ? (await supabase.storage.from("videos").createSignedUrl(row.storage_path, 3600)).data?.signedUrl : null);
+    if (!url) return toast.error("Sound preview is unavailable");
+    setSoundPreviewUrl(url); setPreviewingSound(row.id);
+    window.setTimeout(() => { void soundPreviewAudio.current?.play().catch(() => toast.error("Could not play sound preview")); }, 50);
+  }
   async function postNow() {
     if(!file) return;
     const payload={file,userId,caption:caption.trim(),soundId,filter:filter.toLowerCase().replace(/[^a-z]+/g,"_"),originalVolume,musicVolume,taggedUserIds:tagged.map(p=>p.id),hashtags};
@@ -191,7 +201,7 @@ function PostPage() {
     <Textarea value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Write a caption… Use #hashtags and @mentions" aria-label="Caption" maxLength={300} rows={3}/>
     {hashSuggestions.data && hashSuggestions.data.length>0 && <div className="rounded-lg border border-border p-2"><p className="mb-1 text-xs text-muted-foreground">Popular hashtags</p>{hashSuggestions.data.map(([tag,count])=><button key={tag} onClick={()=>chooseHashtag(tag)} className="mr-2 text-sm text-sky-400">#{tag} <span className="text-muted-foreground">{count}</span></button>)}</div>}
     <div className="flex gap-2"><Button variant="secondary" className="flex-1" onClick={()=>setShowSounds(!showSounds)}><Music2 className="mr-2 h-4 w-4"/>Add Sound</Button><Button variant="secondary" className="flex-1" onClick={()=>setShowTags(!showTags)}><Tag className="mr-2 h-4 w-4"/>Tag people</Button></div>
-    {showSounds && <section className="space-y-2 rounded-xl border border-border p-3"><div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><input value={soundSearch} onChange={e=>setSoundSearch(e.target.value)} placeholder="Search sounds" className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm"/></div>{sounds.isLoading?"Loading sounds…":(sounds.data??[]).map(row=><div key={row.id} className="flex items-center gap-2"><Music2 className="h-5 w-5 text-sky-400"/><span className="min-w-0 flex-1 truncate text-sm">{row.sound_name}</span><Button size="sm" onClick={()=>{setSoundId(row.id);setShowSounds(false);}}>Use Sound</Button></div>)}</section>}
+    {showSounds && <section className="space-y-2 rounded-xl border border-border p-3"><audio ref={soundPreviewAudio} src={soundPreviewUrl ?? undefined} onEnded={()=>setPreviewingSound(null)} className="hidden"/><div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><input value={soundSearch} onChange={e=>setSoundSearch(e.target.value)} placeholder="Search sounds" className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm"/></div>{sounds.isLoading?"Loading sounds…":(sounds.data??[]).map(row=><div key={row.id} className="flex items-center gap-2"><Music2 className="h-5 w-5 text-sky-400"/><span className="min-w-0 flex-1 truncate text-sm">{row.sound_name}</span><Button size="sm" variant="secondary" onClick={()=>void previewSound(row)}>{previewingSound===row.id?"Playing":"Preview"}</Button><Button size="sm" onClick={()=>{setSoundId(row.id);setShowSounds(false);}}>Use Sound</Button></div>)}</section>}
     {showTags && <section className="space-y-2 rounded-xl border border-border p-3"><input value={tagSearch} onChange={e=>setTagSearch(e.target.value)} placeholder="Search username" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"/>{(people.data??[]).map(person=><button key={person.id} onClick={()=>setTagged(old=>old.some(p=>p.id===person.id)?old:[...old,person])} className="flex w-full items-center gap-2 rounded-lg p-2 text-left"><Avatar path={person.avatar_path} name={person.username} className="h-9 w-9"/><span className="flex-1 text-sm">@{person.username}{person.is_verified&&<VerifiedBadge className="ml-1 inline h-3.5 w-3.5"/>}</span><span className="text-xs text-sky-400">{tagged.some(p=>p.id===person.id)?"Tagged":"Tag"}</span></button>)}</section>}
     {tagged.length>0 && <div className="flex flex-wrap gap-2">{tagged.map(p=><button key={p.id} onClick={()=>setTagged(old=>old.filter(x=>x.id!==p.id))} className="rounded-full bg-sky-500/10 px-3 py-1 text-xs text-sky-400">@{p.username} ×</button>)}</div>}
     <section className="space-y-2 rounded-xl border border-border p-3"><p className="text-sm font-semibold">Volume</p><label className="block text-xs">Original video <input type="range" min="0" max="1" step=".05" value={originalVolume} onChange={e=>setOriginalVolume(Number(e.target.value))} className="w-full accent-sky-400"/></label><label className="block text-xs">Added sound <input type="range" min="0" max="1" step=".05" value={musicVolume} onChange={e=>setMusicVolume(Number(e.target.value))} className="w-full accent-sky-400"/></label></section>
