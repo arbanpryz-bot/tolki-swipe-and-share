@@ -1,8 +1,14 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { Compass, Home, Inbox, Plus, User } from "lucide-react";
 import { useEffect } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { supabase } from "@/integrations/supabase/client";
+import { fetchInbox } from "@/lib/data";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as unknown as SupabaseClient<any, "public", any>;
 
 // The session lives in the browser, so these pages render there only.
 export const Route = createFileRoute("/_authenticated")({
@@ -18,7 +24,31 @@ export const Route = createFileRoute("/_authenticated")({
 const tab = "flex flex-col items-center justify-center gap-0.5 text-[11px] text-muted-foreground";
 
 function AppLayout() {
+  const { userId } = Route.useRouteContext();
   const navigate = useNavigate();
+  const { data: unreadCount = 0 } = useQuery({
+    queryKey: ["inbox-unread-count", userId],
+    refetchInterval: 8000,
+    queryFn: async () => {
+      const [items, readResult, conversationsResult] = await Promise.all([
+        fetchInbox(userId),
+        db.from("inbox_reads").select("followers_read_at, activities_read_at").eq("user_id", userId).maybeSingle(),
+        db.from("direct_conversations").select("id").or(`user_low.eq.${userId},user_high.eq.${userId}`),
+      ]);
+      if (readResult.error) throw readResult.error;
+      if (conversationsResult.error) throw conversationsResult.error;
+      const followersRead = readResult.data?.followers_read_at ?? "1970-01-01T00:00:00.000Z";
+      const activitiesRead = readResult.data?.activities_read_at ?? "1970-01-01T00:00:00.000Z";
+      const newFollowers = items.filter((item) => item.text === "started following you" && item.at > followersRead).length;
+      const newActivities = items.filter((item) => item.text !== "started following you" && item.at > activitiesRead).length;
+      const conversationIds = (conversationsResult.data ?? []).map((row: { id: string }) => row.id);
+      if (!conversationIds.length) return newFollowers + newActivities;
+      const unreadMessages = await db.from("messages").select("id", { count: "exact", head: true })
+        .in("conversation_id", conversationIds).neq("sender_id", userId).is("seen_at", null);
+      if (unreadMessages.error) throw unreadMessages.error;
+      return newFollowers + newActivities + (unreadMessages.count ?? 0);
+    },
+  });
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") void navigate({ to: "/", replace: true });
@@ -46,7 +76,10 @@ function AppLayout() {
           </span>
         </Link>
         <Link to="/inbox" className={tab} activeProps={{ className: "text-foreground" }}>
-          <Inbox className="h-6 w-6" />
+          <span className="relative inline-flex">
+            <Inbox className="h-6 w-6" />
+            {unreadCount > 0 && <span className="absolute -right-2 -top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[9px] font-bold leading-none text-white">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+          </span>
           Inbox
         </Link>
         <Link to="/profile" className={tab} activeProps={{ className: "text-primary" }}>
