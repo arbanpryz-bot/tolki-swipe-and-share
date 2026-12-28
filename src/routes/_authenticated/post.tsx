@@ -176,15 +176,15 @@ function PostPage() {
   return <div className="flex min-h-full flex-col gap-4 p-4">
     <h1 className="text-2xl font-bold">New post</h1>
     {soundId && <div className="flex items-center justify-between rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 text-sm text-sky-400">♫ Sound attached <button onClick={()=>setSoundId(null)} aria-label="Remove sound"><X className="h-4 w-4"/></button></div>}
-    {cameraOpen ? <div className="relative overflow-hidden rounded-2xl bg-black">
-      <video ref={cameraVideo} autoPlay playsInline muted className="aspect-[9/14] w-full object-cover" style={{filter:FILTERS.find(x=>x[0]===filter)?.[1]}}/>
-      <div className="absolute inset-x-3 top-3 flex justify-between">
+    {cameraOpen ? <div className="fixed inset-0 z-[100] h-[100dvh] w-screen overflow-hidden bg-black">
+      <video ref={cameraVideo} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" style={{filter:FILTERS.find(x=>x[0]===filter)?.[1]}}/>
+      <div className="absolute inset-x-3 top-[max(1rem,env(safe-area-inset-top))] z-10 flex justify-between">
         <Button size="icon" variant="secondary" onClick={()=>{stopCamera();setCameraOpen(false);}}><X/></Button>
         <Button size="icon" variant="secondary" onClick={()=>void toggleFlash()}><Flashlight className={flash?"text-sky-400":""}/></Button>
         <Button size="icon" variant="secondary" onClick={()=>void openCamera(facing==="user"?"environment":"user")}><FlipHorizontal/></Button>
       </div>
       {cameraError && <p className="p-2 text-sm text-red-400">{cameraError}</p>}
-      <div className="absolute inset-x-0 bottom-4 flex justify-center gap-5">
+      <div className="absolute inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-10 flex justify-center gap-5">
         <Button variant="secondary" onClick={takePhoto} disabled={recording}><Camera/> Photo</Button>
         <Button onClick={recording?()=>recorderRef.current?.stop():startRecording} className="bg-red-600 text-white hover:bg-red-700"><span className="mr-1 h-3 w-3 rounded-full bg-white"/>{recording?"Stop":"Record"}</Button>
       </div>
