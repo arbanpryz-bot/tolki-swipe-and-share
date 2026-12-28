@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
+import { CaptionText } from "@/components/CaptionText";
 import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { CommentsSheet } from "@/components/CommentsSheet";
@@ -389,7 +390,7 @@ function VideoCard({
         ) : (
           <p className="truncate font-semibold">{item.displayName}</p>
         )}
-        {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
+        {item.caption && <p className="mt-1 break-words text-sm"><CaptionText text={item.caption}/></p>}
         <Link to="/sound/$soundId" params={{ soundId: item.soundSourceVideoId ?? item.id }} className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-white/90"><span>♪</span><span className="truncate">Original audio · {soundOwnerDisplayName}</span></Link>
       </div>
       <div className="absolute bottom-5 right-2 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
