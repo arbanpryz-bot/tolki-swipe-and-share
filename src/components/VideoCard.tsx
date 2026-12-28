@@ -147,6 +147,7 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
         onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onDurationChange={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        style={{ filter: filterCss(item.filterName) }}
         className="h-full w-full object-cover"
       />
       <button
@@ -300,4 +301,9 @@ function formatVideoTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
   const whole = Math.floor(seconds);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+function filterCss(name: string) {
+  const filters: Record<string,string> = { normal:"none", bright:"brightness(1.25) saturate(1.12)", warm:"sepia(.22) saturate(1.25)", cool:"hue-rotate(12deg) saturate(.9)", black_white:"grayscale(1)", vintage:"sepia(.38) contrast(1.12) saturate(.8)", beauty:"brightness(1.08) saturate(1.08) contrast(.96)" };
+  return filters[name] ?? "none";
 }
