@@ -330,7 +330,7 @@ function VideoCard({
         src={src}
         loop
         playsInline
-        muted={muted || !!item.soundSourceVideoId}
+        muted={muted}
         preload={active ? "auto" : "none"}
         onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onDurationChange={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
