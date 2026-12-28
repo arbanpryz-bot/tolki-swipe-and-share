@@ -35,7 +35,7 @@ function PostPage() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);\n  const [previewFullScreen, setPreviewFullScreen] = useState(false);
   const [caption, setCaption] = useState("");
   const [filter, setFilter] = useState("Normal");
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -123,7 +123,7 @@ function PostPage() {
       const blob = new Blob(chunksRef.current,{type:recorder.mimeType || "video/webm"});
       const captured = new File([blob], `tolki-${Date.now()}.webm`,{type:blob.type});
       if(captured.size > MAX_BYTES) toast.error("Video is over 50 MB");
-      else setFile(captured);
+      else { setFile(captured); setPreviewFullScreen(true); }
       stopCamera(); setCameraOpen(false); setRecording(false);
     };
     recorderRef.current=recorder; recorder.start(); setRecording(true);
@@ -175,6 +175,15 @@ function PostPage() {
 
   return <div className="flex min-h-full flex-col gap-4 p-4">
     <h1 className="text-2xl font-bold">New post</h1>
+    {previewFullScreen && preview && <div className="fixed inset-0 z-[100] h-[100dvh] w-screen overflow-hidden bg-black">
+      <video src={preview} autoPlay playsInline loop controls className="absolute inset-0 h-full w-full bg-black object-cover" style={{filter:FILTERS.find(x=>x[0]===filter)?.[1]}}/>
+      <button type="button" onClick={()=>setPreviewFullScreen(false)} aria-label="Close preview" className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] grid h-10 w-10 place-items-center rounded-full bg-black/60 text-white"><X/></button>
+      <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black via-black/80 to-transparent px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-16">
+        <p className="mb-2 text-center text-sm font-semibold text-white">Choose a filter</p>
+        <div className="flex gap-2 overflow-x-auto pb-3">{FILTERS.map(([name,css])=><button key={name} type="button" onClick={()=>setFilter(name)} className={`min-w-16 rounded-lg border px-3 py-2 text-xs ${filter===name?"border-sky-400 bg-sky-500/20 text-sky-300":"border-white/40 bg-black/50 text-white"}`}><span className="mb-1 block h-8 w-10 rounded bg-gradient-to-br from-neutral-400 to-neutral-800" style={{filter:css}}/>{name}</button>)}</div>
+        <Button type="button" onClick={()=>setPreviewFullScreen(false)} className="h-12 w-full bg-red-600 text-white hover:bg-red-700">Continue to post</Button>
+      </div>
+    </div>}
     {soundId && <div className="flex items-center justify-between rounded-lg border border-sky-500/40 bg-sky-500/10 p-3 text-sm text-sky-400">♫ Sound attached <button onClick={()=>setSoundId(null)} aria-label="Remove sound"><X className="h-4 w-4"/></button></div>}
     {cameraOpen ? <div className="fixed inset-0 z-[100] h-[100dvh] w-screen overflow-hidden bg-black">
       <video ref={cameraVideo} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" style={{filter:FILTERS.find(x=>x[0]===filter)?.[1]}}/>
