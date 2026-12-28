@@ -46,7 +46,8 @@ function HomePage() {
   const scroller = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
-  const [commentsFor, setCommentsFor] = useState<string | null>(null);\n  const [cycles, setCycles] = useState(1);
+  const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  const [cycles, setCycles] = useState(1);
   const { like, save, follow } = useFeedActions(userId);
 
   const list = useQuery({
@@ -237,7 +238,8 @@ function VideoCard({
   const soundOwnerDisplayName = soundSource.data?.profiles?.display_name ?? item.displayName;
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
-  const [paused, setPaused] = useState(false);\n  const [buffering, setBuffering] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const [buffering, setBuffering] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hearts, setHearts] = useState<TapHeart[]>([]);
