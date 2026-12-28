@@ -95,29 +95,76 @@ export function CommentsSheet({ videoId, userId, commentCount, onClose }: Props)
     void qc.invalidateQueries({ queryKey: ["comments", videoId] });
     void qc.invalidateQueries({ queryKey: ["feed"] });
   };
-  const onError = (error: unknown) => { console.error("[TOLKI comments] write operation failed", { videoId, error }); toast.error(error instanceof Error ? error.message : "Could not save comment. Check your connection."); };
+  const onError = (error: unknown) => {
+    const detail = error && typeof error === "object"
+      ? [("message" in error ? String(error.message) : ""), ("code" in error ? `code ${String(error.code)}` : ""), ("details" in error ? String(error.details ?? "") : ""), ("hint" in error ? String(error.hint ?? "") : "")].filter(Boolean).join(" | ")
+      : String(error);
+    console.error("[TOLKI comments] database write failed", { videoId, userId, detail, error });
+    toast.error(detail || "Could not save comment. Please try again.");
+  };
 
   const save = useMutation({
     mutationFn: async ({ body, parentId }: { body: string; parentId: string | null }) => {
+      if (!videoId) throw new Error("Cannot post a comment without a video ID.");
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      const signedInUserId = authData.user?.id;
+      if (!signedInUserId) throw new Error("Please sign in again before commenting.");
+      if (signedInUserId !== userId) {
+        throw new Error("Your account session changed. Refresh TOLKI and try again.");
+      }
+
       if (editing) {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from("comments")
           .update({ body, updated_at: new Date().toISOString() })
-          .eq("id", editing);
+          .eq("id", editing)
+          .eq("video_id", videoId)
+          .eq("user_id", signedInUserId)
+          .select("id, video_id, user_id, body, created_at, updated_at, parent_comment_id")
+          .single();
         if (error) throw error;
-      } else {
-        const payload = parentId
-          ? { video_id: videoId ?? "", user_id: userId, body, parent_comment_id: parentId }
-          : { video_id: videoId ?? "", user_id: userId, body };
-        const { error } = await supabase.from("comments").insert(payload);
-        if (error) throw error;
+        if (!data) throw new Error("The database did not confirm the comment update.");
+        return data;
       }
+
+      const payload = {
+        video_id: videoId,
+        user_id: signedInUserId,
+        body,
+        ...(parentId ? { parent_comment_id: parentId } : {}),
+      };
+      const { data, error } = await supabase
+        .from("comments")
+        .insert(payload)
+        .select("id, video_id, user_id, body, created_at, updated_at, parent_comment_id")
+        .single();
+      if (error) throw error;
+      if (!data?.id) throw new Error("The database did not confirm that your comment was saved.");
+      return data;
     },
-    onSuccess: async () => {
+    onSuccess: async (savedComment, variables) => {
       setText("");
       setEditing(null);
       setReplyParent(null);
-      if (replyParent) setExpanded((old) => new Set(old).add(replyParent));
+      if (variables.parentId) setExpanded((old) => new Set(old).add(variables.parentId!));
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("id, username, avatar_path, is_verified")
+        .eq("id", savedComment.user_id)
+        .maybeSingle();
+      const confirmedComment = {
+        ...savedComment,
+        parent_comment_id: savedComment.parent_comment_id ?? null,
+        profiles: profile ?? null,
+        comment_likes: [],
+      };
+      qc.setQueryData(["comments", videoId], (old: typeof comments | undefined) => {
+        if (!old) return [confirmedComment] as typeof comments;
+        const index = old.findIndex((item) => item.id === confirmedComment.id);
+        if (index >= 0) return old.map((item) => item.id === confirmedComment.id ? confirmedComment : item);
+        return [...old, confirmedComment] as typeof comments;
+      });
       await qc.invalidateQueries({ queryKey: ["comments", videoId] });
       await qc.invalidateQueries({ queryKey: ["feed"] });
     },
