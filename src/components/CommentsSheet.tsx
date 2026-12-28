@@ -11,9 +11,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { compact } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-type Props = { videoId: string | null; userId: string; onClose: () => void };
+type Props = { videoId: string | null; userId: string; commentCount: number; onClose: () => void };
 
-export function CommentsSheet({ videoId, userId, onClose }: Props) {
+export function CommentsSheet({ videoId, userId, commentCount, onClose }: Props) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -24,23 +24,57 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
     queryKey: ["comments", videoId],
     enabled: !!videoId,
     queryFn: async () => {
-      const { data, error } = await supabase
+      // Keep the core read compatible with the original comments schema.
+      // parent_comment_id was added later and must not block existing comments.
+      const { data: rows, error: commentsError } = await supabase
         .from("comments")
-        .select("id, body, user_id, parent_comment_id, updated_at, created_at")
-        .eq("video_id", videoId ?? "")
-        .order("created_at")
-        .order("id");
-      if (error) throw error;
-      const rows = data ?? [];
-      if (!rows.length) return [];
-      const userIds = [...new Set(rows.map((row) => row.user_id))];
-      const commentIds = rows.map((row) => row.id);
+        .select("id, video_id, body, user_id, updated_at, created_at")
+        .eq("video_id", videoId!)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true });
+      if (commentsError) {
+        console.error("[TOLKI comments] comments query failed", {
+          videoId, message: commentsError.message, code: commentsError.code,
+          details: commentsError.details, hint: commentsError.hint, error: commentsError,
+        });
+        throw commentsError;
+      }
+      const baseRows = rows ?? [];
+      if (!baseRows.length) return [];
+
+      // Replies are optional for older deployments; failure here must not hide comments.
+      let parentById = new Map<string, string | null>();
+      const { data: replyRows, error: replyError } = await supabase
+        .from("comments")
+        .select("id, parent_comment_id")
+        .eq("video_id", videoId!);
+      if (replyError) {
+        console.error("[TOLKI comments] optional reply lookup failed", {
+          videoId, message: replyError.message, code: replyError.code,
+          details: replyError.details, hint: replyError.hint,
+        });
+      } else {
+        parentById = new Map((replyRows ?? []).map((row) => [row.id, row.parent_comment_id ?? null]));
+      }
+
+      const userIds = [...new Set(baseRows.map((row) => row.user_id))];
+      const commentIds = baseRows.map((row) => row.id);
       const [profileResult, likesResult] = await Promise.all([
         supabase.from("profiles").select("id, username, avatar_path, is_verified").in("id", userIds),
         supabase.from("comment_likes").select("comment_id, user_id").in("comment_id", commentIds),
       ]);
-      if (profileResult.error) throw profileResult.error;
-      if (likesResult.error) throw likesResult.error;
+      if (profileResult.error) {
+        console.error("[TOLKI comments] profile lookup failed", {
+          videoId, message: profileResult.error.message, code: profileResult.error.code,
+          details: profileResult.error.details, hint: profileResult.error.hint,
+        });
+      }
+      if (likesResult.error) {
+        console.error("[TOLKI comments] likes lookup failed", {
+          videoId, message: likesResult.error.message, code: likesResult.error.code,
+          details: likesResult.error.details, hint: likesResult.error.hint,
+        });
+      }
       const profiles = new Map((profileResult.data ?? []).map((profile) => [profile.id, profile]));
       const likes = new Map<string, Array<{ user_id: string }>>();
       for (const like of likesResult.data ?? []) {
@@ -48,8 +82,9 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
         current.push({ user_id: like.user_id });
         likes.set(like.comment_id, current);
       }
-      return rows.map((row) => ({
+      return baseRows.map((row) => ({
         ...row,
+        parent_comment_id: parentById.get(row.id) ?? null,
         profiles: profiles.get(row.user_id) ?? null,
         comment_likes: likes.get(row.id) ?? [],
       }));
@@ -60,7 +95,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
     void qc.invalidateQueries({ queryKey: ["comments", videoId] });
     void qc.invalidateQueries({ queryKey: ["feed"] });
   };
-  const onError = () => toast.error("Something went wrong. Try again.");
+  const onError = (error: unknown) => { console.error("[TOLKI comments] write operation failed", { videoId, error }); toast.error(error instanceof Error ? error.message : "Could not save comment. Check your connection."); };
 
   const save = useMutation({
     mutationFn: async ({ body, parentId }: { body: string; parentId: string | null }) => {
@@ -71,21 +106,19 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
           .eq("id", editing);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("comments").insert({
-          video_id: videoId ?? "",
-          user_id: userId,
-          body,
-          parent_comment_id: parentId,
-        });
+        const payload = parentId
+          ? { video_id: videoId ?? "", user_id: userId, body, parent_comment_id: parentId }
+          : { video_id: videoId ?? "", user_id: userId, body };
+        const { error } = await supabase.from("comments").insert(payload);
         if (error) throw error;
       }
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setText("");
       setEditing(null);
       setReplyParent(null);
       if (replyParent) setExpanded((old) => new Set(old).add(replyParent));
-      refresh();
+      await qc.invalidateQueries({ queryKey: ["comments", videoId] });\n      await qc.invalidateQueries({ queryKey: ["feed"] });
     },
     onError,
   });
@@ -211,7 +244,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
     <Drawer open={!!videoId} onOpenChange={(open) => !open && close()} shouldScaleBackground={false}>
       <DrawerContent className="mx-auto h-[70dvh] max-w-md border-border bg-card">
         <DrawerTitle className="py-3 text-center text-sm font-semibold">
-          {compact(comments.length)} {comments.length === 1 ? "comment" : "comments"}
+          {compact(isError ? commentCount : comments.length)} {(isError ? commentCount : comments.length) === 1 ? "comment" : "comments"}
         </DrawerTitle>
         <DrawerDescription className="sr-only">Comments and replies on this video</DrawerDescription>
         <ul className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-2">
@@ -219,7 +252,7 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
             <li className="grid place-items-center py-8"><div className="tolki-loader" role="status" aria-label="Loading comments" /></li>
           )}
           {!isLoading && isError && (
-            <li className="pt-10 text-center text-sm text-red-400">Could not load comments: {error instanceof Error ? error.message : "Please try again."}</li>
+            <li className="pt-10 text-center text-sm text-red-400">Could not load comments: {error instanceof Error ? error.message : (error && typeof error === "object" && "message" in error ? String(error.message) : "Please try again.")}</li>
           )}
           {!isLoading && !isError && roots.length === 0 && (
             <li className="pt-10 text-center text-sm text-muted-foreground">No comments yet. Be the first.</li>
