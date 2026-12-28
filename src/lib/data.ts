@@ -182,7 +182,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
   if (filter.trending) query = query.order("views", { ascending: false });
   // If optional post-composer columns are not installed yet, retry using the
   // original video schema so existing For You and Following feeds still load.
-  let videos: { data: any[] | null; error: any } = await query.order("created_at", { ascending: false }).order("id").limit(1000);
+  let videos = await query.order("created_at", { ascending: false }).order("id").limit(1000);
   if (videos.error) {
     const message = `${videos.error.message ?? ""} ${videos.error.details ?? ""}`;
     const missingComposerColumn = /sound_source_video_id|sound_name|filter_name|original_volume|music_volume/i.test(message) || videos.error.code === "42703" || videos.error.code === "PGRST204";
@@ -197,8 +197,9 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     if (filter.ids) legacyQuery = filter.ids.length ? legacyQuery.in("id", filter.ids) : legacyQuery.eq("id", "00000000-0000-0000-0000-000000000000");
     if (filter.search) legacyQuery = legacyQuery.ilike("caption", `%${escapeLike(filter.search)}%`);
     if (filter.trending) legacyQuery = legacyQuery.order("views", { ascending: false });
-    videos = await legacyQuery.order("created_at", { ascending: false }).order("id").limit(1000);
-    if (videos.error) throw videos.error;
+    const legacyVideos = await legacyQuery.order("created_at", { ascending: false }).order("id").limit(1000);
+    if (legacyVideos.error) throw legacyVideos.error;
+    videos = legacyVideos as unknown as typeof videos;
   }
 
   const items: FeedItem[] = videos.data.map((v) => ({
