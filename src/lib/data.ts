@@ -71,6 +71,7 @@ export type FeedItem = {
   id: string;
   userId: string | null;
   storagePath: string | null;
+  thumbnailPath: string | null;
   videoUrl: string | null;
   username: string;
   displayName: string;
@@ -109,9 +110,9 @@ export type FeedFilter = {
 
 // Optional composer columns may not exist until the new Supabase migration is applied.
 const VIDEO_COLUMNS =
-  "id, user_id, storage_path, video_url, demo_username, caption, sound_source_video_id, sound_name, filter_name, original_volume, music_volume, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)";
+  "id, user_id, storage_path, thumbnail_path, video_url, demo_username, caption, sound_source_video_id, sound_name, filter_name, original_volume, music_volume, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)";
 const LEGACY_VIDEO_COLUMNS =
-  "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)";
+  "id, user_id, storage_path, thumbnail_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, display_name, avatar_path, is_verified), likes(count), comments(count), saves(count)";
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
@@ -185,7 +186,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
   let videos = await query.order("created_at", { ascending: false }).order("id").limit(1000);
   if (videos.error) {
     const message = `${videos.error.message ?? ""} ${videos.error.details ?? ""}`;
-    const missingComposerColumn = /sound_source_video_id|sound_name|filter_name|original_volume|music_volume/i.test(message) || videos.error.code === "42703" || videos.error.code === "PGRST204";
+    const missingComposerColumn = /thumbnail_path|sound_source_video_id|sound_name|filter_name|original_volume|music_volume/i.test(message) || videos.error.code === "42703" || videos.error.code === "PGRST204";
     if (!missingComposerColumn) throw videos.error;
     let legacyQuery = supabase.from("videos").select(LEGACY_VIDEO_COLUMNS);
     if (filter.mine) legacyQuery = legacyQuery.eq("user_id", userId);
@@ -206,6 +207,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     id: v.id,
     userId: v.user_id,
     storagePath: v.storage_path,
+    thumbnailPath: v.thumbnail_path ?? null,
     videoUrl: v.video_url,
     username: v.profiles?.username ?? v.demo_username ?? "tolki",
     displayName: v.profiles?.display_name ?? v.profiles?.username ?? v.demo_username ?? "TOLKI user",
