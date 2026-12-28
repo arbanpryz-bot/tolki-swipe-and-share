@@ -218,7 +218,10 @@ export function CommentsSheet({ videoId, userId, onClose }: Props) {
           {isLoading && (
             <li className="grid place-items-center py-8"><div className="tolki-loader" role="status" aria-label="Loading comments" /></li>
           )}
-          {!isLoading && isError && (\n            <li className="pt-10 text-center text-sm text-red-400">Could not load comments: {error instanceof Error ? error.message : "Please try again."}</li>\n          )}\n          {!isLoading && !isError && roots.length === 0 && (
+          {!isLoading && isError && (
+            <li className="pt-10 text-center text-sm text-red-400">Could not load comments: {error instanceof Error ? error.message : "Please try again."}</li>
+          )}
+          {!isLoading && !isError && roots.length === 0 && (
             <li className="pt-10 text-center text-sm text-muted-foreground">No comments yet. Be the first.</li>
           )}
           {roots.map((comment) => renderComment(comment))}
