@@ -366,7 +366,7 @@ function VideoCard({
   const icon = "h-9 w-9";
 
   return (
-    <section data-id={item.id} style={{ backgroundImage: poster ? `url("${poster}")` : undefined, backgroundSize: "cover", backgroundPosition: "center" }} className="relative h-full snap-start snap-always overflow-hidden bg-transparent">
+    <section data-id={item.id} style={{ backgroundImage: poster ? `url("${poster}")` : undefined, backgroundSize: "cover", backgroundPosition: "center" }} className="relative h-full snap-start snap-always overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-neutral-800">
       <video
         ref={video}
         src={src}
