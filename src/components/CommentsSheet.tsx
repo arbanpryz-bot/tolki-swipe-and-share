@@ -118,7 +118,8 @@ export function CommentsSheet({ videoId, userId, commentCount, onClose }: Props)
       setEditing(null);
       setReplyParent(null);
       if (replyParent) setExpanded((old) => new Set(old).add(replyParent));
-      await qc.invalidateQueries({ queryKey: ["comments", videoId] });\n      await qc.invalidateQueries({ queryKey: ["feed"] });
+      await qc.invalidateQueries({ queryKey: ["comments", videoId] });
+      await qc.invalidateQueries({ queryKey: ["feed"] });
     },
     onError,
   });
