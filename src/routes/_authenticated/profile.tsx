@@ -46,6 +46,7 @@ export const Route = createFileRoute("/_authenticated/profile")({
 });
 
 type Profile = NonNullable<ReturnType<typeof useProfile>["data"]>;
+type SavedAccount = { id: string; username: string; display_name: string; avatar_path: string | null; email: string };
 
 function ProfilePage() {
   const { userId } = Route.useRouteContext();
@@ -277,7 +278,33 @@ function SettingsDialog({
   const saveSettings = useSaveSettings(userId);
   useEffect(() => { document.documentElement.classList.toggle("light", !settings.darkMode); }, [settings.darkMode]);
   const deleteAccount = useServerFn(deleteMyAccount);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { data } = await supabase.auth.getUser();
+      if (!active || !data.user?.email) return;
+      const { data: profileRow } = await db.from("profiles")
+        .select("id, username, display_name, avatar_path")
+        .eq("id", userId)
+        .maybeSingle();
+      if (!active || !profileRow) return;
+      const account: SavedAccount = { ...profileRow, email: data.user.email };
+      setSavedAccounts((old) => {
+        const next = [account, ...old.filter((item) => item.id !== account.id)].slice(0, 8);
+        localStorage.setItem("tolki_accounts", JSON.stringify(next));
+        return next;
+      });
+    })();
+    return () => { active = false; };
+  }, [userId]);
   const [language, setLanguage] = useState(() => localStorage.getItem("tolki_language") ?? "English");
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>(() => {
+    try { return JSON.parse(localStorage.getItem("tolki_accounts") ?? "[]") as SavedAccount[]; }
+    catch { return []; }
+  });
+  const [showAccounts, setShowAccounts] = useState(false);
+  const [selectedAccount, setSelectedAccount] = useState<SavedAccount | null>(null);
+  const [accountPassword, setAccountPassword] = useState("");
   const [showBlocked, setShowBlocked] = useState(false);
   const blockedQuery = useQuery({
     queryKey: ["blocked-accounts", userId],
@@ -305,6 +332,13 @@ function SettingsDialog({
     window.location.href = path;
   }
 
+  async function switchSavedAccount() {
+    if (!selectedAccount || !accountPassword) return toast.error("Enter that account's password.");
+    const { error } = await supabase.auth.signInWithPassword({ email: selectedAccount.email, password: accountPassword });
+    if (error) return toast.error("Could not switch account. Check the password.");
+    window.location.reload();
+  }
+
   async function removeAccount() {
     if (!window.confirm("Permanently delete your TOLKI account, profile, videos and account data? This cannot be undone.")) return;
     const result = await deleteAccount();
@@ -329,8 +363,30 @@ function SettingsDialog({
         </DialogHeader>
         <div className="space-y-2">
           <Button variant="secondary" className="w-full justify-start" onClick={onEdit}><Pencil /> Edit Profile</Button>
-          <Button variant="secondary" className="w-full justify-start" onClick={() => void signOutTo("/signin")}><UserRoundPlus /> Switch Account</Button>
+          <Button variant="secondary" className="w-full justify-start" onClick={() => { setShowAccounts((value) => !value); setSelectedAccount(null); setAccountPassword(""); }}><UserRoundPlus /> Switch Account</Button>
           <Button variant="secondary" className="w-full justify-start" onClick={() => void signOutTo("/signup")}><UserRoundPlus /> Add Account</Button>
+          {showAccounts && (
+            <div className="space-y-3 rounded-lg border border-border p-3">
+              <p className="text-sm font-semibold">Your saved accounts</p>
+              {savedAccounts.map((account) => (
+                <button key={account.id} type="button" onClick={() => setSelectedAccount(account)} className="flex w-full items-center gap-3 rounded-md p-2 text-left hover:bg-secondary">
+                  <Avatar path={account.avatar_path} name={account.display_name} className="h-9 w-9" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{account.display_name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">@{account.username}{account.id === userId ? " · Current" : ""}</span>
+                  </span>
+                </button>
+              ))}
+              {savedAccounts.length === 0 && <p className="text-xs text-muted-foreground">Accounts appear here after you sign in on this device.</p>}
+              {selectedAccount && selectedAccount.id !== userId && (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">Enter the password for @{selectedAccount.username} to switch securely.</p>
+                  <Input type="password" autoComplete="current-password" value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} placeholder="Account password" />
+                  <Button className="w-full" onClick={() => void switchSavedAccount()}>Switch to @{selectedAccount.username}</Button>
+                </div>
+              )}
+            </div>
+          )}
           <Button variant="secondary" className="w-full justify-start" onClick={onPassword}><KeyRound /> Change Password</Button>
           <Button variant="secondary" className="w-full justify-start" onClick={() => setShowBlocked((value) => !value)}>Blocked Accounts</Button>
           {showBlocked && (
