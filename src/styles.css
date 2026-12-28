@@ -138,37 +138,6 @@
 }
 
 
-/* TOLKI two-ball loading indicator */
-.tolki-loader {
-  position: relative;
-  width: 50px;
-  height: 50px;
-  flex: 0 0 50px;
-  animation: tolki-loader-spin 1s linear infinite;
-}
-.tolki-loader::before,
-.tolki-loader::after {
-  content: "";
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  border-radius: 9999px;
-}
-.tolki-loader::before {
-  top: 0;
-  left: 16px;
-  background: #ef3030;
-}
-.tolki-loader::after {
-  bottom: 0;
-  left: 16px;
-  background: #258bff;
-}
-@keyframes tolki-loader-spin {
-  to { transform: rotate(360deg); }
-}
-
-
 /* Optional light appearance selected from Profile Settings. */
 .light {
   color-scheme: light;
