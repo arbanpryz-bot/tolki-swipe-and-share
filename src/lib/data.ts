@@ -182,7 +182,7 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
   if (filter.trending) query = query.order("views", { ascending: false });
   // If optional post-composer columns are not installed yet, retry using the
   // original video schema so existing For You and Following feeds still load.
-  let videos = await query.select(VIDEO_COLUMNS).order("created_at", { ascending: false }).order("id").limit(1000);
+  let videos: { data: any[] | null; error: any } = await query.order("created_at", { ascending: false }).order("id").limit(1000);
   if (videos.error) {
     const message = `${videos.error.message ?? ""} ${videos.error.details ?? ""}`;
     const missingComposerColumn = /sound_source_video_id|sound_name|filter_name|original_volume|music_volume/i.test(message) || videos.error.code === "42703" || videos.error.code === "PGRST204";
