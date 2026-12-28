@@ -5,11 +5,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export async function getOwnerOverview(db: SupabaseClient) {
   const [profiles, videos] = await Promise.all([
     db.from("profiles").select("id,username,display_name,avatar_path,is_verified,is_banned,created_at").order("created_at", { ascending: false }).limit(200),
-    db.from("videos").select("id,user_id,caption,created_at,removed_at,profiles(username)").order("created_at", { ascending: false }).limit(200),
+    db.from("videos").select("id,user_id,caption,created_at,removed_at").order("created_at", { ascending: false }).limit(200),
   ]);
 
   if (profiles.error) throw profiles.error;
   if (videos.error) throw videos.error;
+
   return { users: profiles.data ?? [], videos: videos.data ?? [] };
 }
 
