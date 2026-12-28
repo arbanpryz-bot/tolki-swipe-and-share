@@ -414,16 +414,10 @@ function VideoCard({
         poster={poster}
         onWaiting={holdPoster}
         onStalled={holdPoster}
-        onCanPlay={(e) => {
-          if (e.currentTarget.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-            setBuffering(false);
-            setShowPoster(false);
-          }
-        }}
+        onCanPlay={() => setBuffering(false)}
         onPlaying={(e) => revealVideoAfterFrame(e.currentTarget)}
         onLoadedData={(e) => {
           setBuffering(false);
-          setShowPoster(false);
           if (!videoFrameCache.has(item.id)) {
             try {
               const frame = e.currentTarget;
