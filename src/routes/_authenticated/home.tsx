@@ -218,7 +218,7 @@ function HomePage() {
           </div>
         )}
       </div>
-      <CommentsSheet videoId={commentsFor} userId={userId} onClose={() => setCommentsFor(null)} />
+      <CommentsSheet videoId={commentsFor} userId={userId} commentCount={feed.find((item) => item.id === commentsFor)?.comments ?? 0} onClose={() => setCommentsFor(null)} />
     </div>
   );
 }
@@ -252,6 +252,7 @@ function VideoCard({
 }: CardProps) {
   const video = useRef<HTMLVideoElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
+  const tapTimer = useRef<number | null>(null);
   const soundSource = useQuery({
     queryKey: ["sound-source-video", item.soundSourceVideoId],
     enabled: !!item.soundSourceVideoId,
@@ -358,10 +359,30 @@ function VideoCard({
     void supabase.rpc("increment_video_views", { p_video_id: item.id }).then(() => undefined);
   }, [active, src, item.id]);
 
-  // A tap on the video surface immediately toggles playback.
-  // Interactive controls are layered above this surface and do not trigger it.
+  // Delay a single tap so a second tap can be interpreted as a like.
   function tap() {
-    setPaused((p) => !p);
+    if (tapTimer.current !== null) {
+      window.clearTimeout(tapTimer.current);
+      tapTimer.current = null;
+      return;
+    }
+    tapTimer.current = window.setTimeout(() => {
+      setPaused((p) => !p);
+      tapTimer.current = null;
+    }, 250);
+  }
+
+  function doubleTap(event: React.MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
+    tapTimer.current = null;
+    onLike();
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setHearts((current) => [...current, {
+      key: Date.now(),
+      x: bounds.width / 2,
+      y: bounds.height / 2,
+    }]);
   }
 
   async function share() {
@@ -384,7 +405,8 @@ function VideoCard({
   const icon = "h-9 w-9";
 
   return (
-    <section data-id={item.id} style={{ backgroundImage: poster ? `url("${poster}")` : undefined, backgroundSize: "cover", backgroundPosition: "center" }} className="relative h-full snap-start snap-always overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-neutral-800">
+    <section data-id={item.id} style={{ backgroundImage: poster ? `url("${poster}")` : undefined, backgroundSize: "cover", backgroundPosition: "center" }} aria-busy={buffering}
+      className="relative h-full snap-start snap-always overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-neutral-800">
       <video
         ref={video}
         src={src}
@@ -477,12 +499,12 @@ function VideoCard({
       <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 z-[4] overflow-hidden", showPoster ? "visible opacity-100" : "invisible opacity-0")}>
         {poster ? <img src={poster} alt="" className="h-full w-full object-cover" /> : <div className="h-full w-full bg-gradient-to-br from-slate-800 via-slate-900 to-neutral-800" />}
       </div>
-      {buffering && active && src && <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-transparent" aria-label="Loading video" role="status"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
       {item.soundSourceVideoId && soundUrl && <audio ref={audio} src={soundUrl} preload="auto" />}
       <button
         type="button"
         aria-label={paused ? "Play video" : "Pause video"}
         onClick={tap}
+        onDoubleClick={doubleTap}
         className="pointer-events-auto absolute inset-0 z-10 grid place-items-center"
       >
         {paused && <Play className="h-8 w-8 fill-white text-white drop-shadow-lg" />}
