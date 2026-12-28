@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 type Props = {
   item: FeedItem;
+  preloadNext?: boolean;
   active: boolean;
   muted: boolean;
   setMuted: (muted: boolean) => void;
@@ -34,12 +35,15 @@ type TapHeart = { key: number; x: number; y: number };
 const LONG_PRESS_MS = 550;
 
 /** One full-screen video slide: play/pause, double-tap like, right-side actions, comments and share. */
-export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
+const playedVideoSources = new Set<string>();
+
+export function VideoCard({ item, active, muted, setMuted, userId, preloadNext = false }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const signed = useMediaUrl("videos", item.storagePath);
   const src = item.videoUrl ?? signed;
   const [paused, setPaused] = useState(false);
-  const [buffering, setBuffering] = useState(true);
+  const [buffering, setBuffering] = useState(() => !!src && !playedVideoSources.has(src));
+  const [hasPlayedFrame, setHasPlayedFrame] = useState(() => !!src && playedVideoSources.has(src));
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hearts, setHearts] = useState<TapHeart[]>([]);
@@ -52,8 +56,12 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
   const { like, save, follow } = useFeedActions(userId);
 
   useEffect(() => {
+    if (!src) return;
+    const alreadyPlayed = playedVideoSources.has(src);
+    setHasPlayedFrame(alreadyPlayed);
+    setBuffering(!alreadyPlayed);
     const el = video.current;
-    if (!el || !src) return;
+    if (!el) return;
     if (!active) {
       el.pause();
       el.currentTime = 0;
@@ -145,13 +153,18 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
         loop
         playsInline
         muted={muted}
-        preload={active ? "auto" : "none"}
+        preload={active || preloadNext ? "auto" : "metadata"}
+        onLoadedData={() => { if (src) playedVideoSources.add(src); setHasPlayedFrame(true); setBuffering(false); }}
+        onPlaying={() => { if (src) playedVideoSources.add(src); setHasPlayedFrame(true); setBuffering(false); }}
+        onWaiting={() => setBuffering(true)}
+        onStalled={() => setBuffering(true)}
         onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onDurationChange={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         style={{ filter: filterCss(item.filterName) }}
-        className="h-full w-full object-cover"
+        className="h-full w-full bg-black object-cover"
       />
+      {active && buffering && src && <div className={cn("pointer-events-none absolute inset-0 z-[5] grid place-items-center", hasPlayedFrame ? "bg-transparent" : "bg-black")} role="status" aria-label="Loading video"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
       <button
         type="button"
         aria-label={paused ? "Play video" : "Pause video"}
@@ -291,6 +304,7 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
       <CommentsSheet
         videoId={commentsOpen ? item.id : null}
         userId={userId}
+        commentCount={item.comments}
         onClose={() => setCommentsOpen(false)}
       />
       {shareOpen && <ShareSheet item={item} userId={userId} onClose={() => setShareOpen(false)} />}
