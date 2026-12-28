@@ -289,6 +289,16 @@ function VideoCard({
     if (src) setBuffering(true);
   }, [src, item.id]);
 
+  function holdPoster() {
+    const el = video.current;
+    if (frameCallback.current !== null && el?.cancelVideoFrameCallback) {
+      el.cancelVideoFrameCallback(frameCallback.current);
+    }
+    frameCallback.current = null;
+    setBuffering(true);
+    setShowPoster(true);
+  }
+
   function revealVideoAfterFrame(el: HTMLVideoElement) {
     // `playing` can fire before the first decoded frame is painted. Keep the
     // poster above the video until a real frame at a positive timestamp exists.
@@ -396,8 +406,8 @@ function VideoCard({
         ref={video}
         src={src}
         poster={poster}
-        onWaiting={() => { setBuffering(true); setShowPoster(true); }}
-        onStalled={() => { setBuffering(true); setShowPoster(true); }}
+        onWaiting={holdPoster}
+        onStalled={holdPoster}
         onCanPlay={() => { /* Keep poster visible until a frame is actually rendered. */ }}
         onPlaying={(e) => revealVideoAfterFrame(e.currentTarget)}
         onLoadedData={(e) => {
@@ -437,7 +447,7 @@ function VideoCard({
             }
           }
         }}
-        onError={() => { setBuffering(false); setShowPoster(true); }}
+        onError={() => { holdPoster(); setBuffering(false); }}
         loop
         playsInline
         muted={muted}
@@ -469,7 +479,7 @@ function VideoCard({
         style={{ filter: filterCss(item.filterName), backgroundColor: "transparent" }}
         className="absolute inset-0 z-[3] h-full w-full bg-transparent object-cover"
       />
-      <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 z-[4] overflow-hidden transition-opacity duration-150", showPoster ? "opacity-100" : "opacity-0")}>
+      <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 z-[4] overflow-hidden", showPoster ? "visible opacity-100" : "invisible opacity-0")}>
         {poster ? <img src={poster} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-800 via-slate-900 to-neutral-800"><Avatar path={item.avatarPath} name={item.username} className="h-28 w-28 border-2 border-white/70 text-4xl" /></div>}
       </div>
       {buffering && active && src && <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center bg-transparent" aria-label="Loading video" role="status"><div className="relative h-8 w-8 animate-spin"><span className="absolute left-0 top-3 h-2.5 w-2.5 rounded-full bg-red-500" /><span className="absolute bottom-3 right-0 h-2.5 w-2.5 rounded-full bg-sky-400" /></div></div>}
