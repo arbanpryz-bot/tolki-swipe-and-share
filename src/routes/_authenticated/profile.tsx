@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Camera, KeyRound, LogOut, Pencil, Search, Settings, Trash2 } from "lucide-react";
+import { Camera, KeyRound, LogOut, Pencil, Search, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -138,6 +138,7 @@ function ProfilePage() {
             {videos.map((v) => <li key={v.id}><VideoThumb item={v} /></li>)}
           </ul>
         )}
+        {connections && <ConnectionsDialog profileId={profileId} userId={userId} kind={connections} onClose={() => setConnections(null)} />}
       </div>
     );
   }
@@ -259,13 +260,12 @@ function ConnectionsDialog({
   const { data: people = [], isLoading } = useQuery({
     queryKey: ["connections", profileId, kind],
     queryFn: async () => {
-      const relation = kind === "followers" ? "follower_id" : "following_id";
       const { data: links, error: linksError } = await supabase
         .from("follows")
         .select("follower_id, following_id")
         .eq(kind === "followers" ? "following_id" : "follower_id", profileId);
       if (linksError) throw linksError;
-      const ids = (links ?? []).map((row) => row[relation]);
+      const ids = (links ?? []).map((row) => kind === "followers" ? row.follower_id : row.following_id);
       if (ids.length === 0) return [];
       const { data, error } = await supabase
         .from("profiles")
