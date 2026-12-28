@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Camera, KeyRound, LogOut, Pencil, Trash2, Crown } from "lucide-react";
+import { Camera, KeyRound, LogOut, Pencil, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -153,7 +153,6 @@ function ProfilePage() {
       </dl>
 
       <div className="mt-5 grid grid-cols-2 gap-2">
-        <Button asChild variant="secondary" className="col-span-2 h-10 border border-red-900 text-red-500"><Link to="/owner"><Crown className="mr-2 h-4 w-4" /> Owner Mode</Link></Button>
         <Button onClick={() => setDialog("edit")} className="col-span-2 h-11 font-semibold">
           <Pencil /> Edit Profile
         </Button>
