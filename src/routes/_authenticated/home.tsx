@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
+import { LoadingIndicator } from "@/components/LoadingIndicator";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { CommentsSheet } from "@/components/CommentsSheet";
 import { Logo } from "@/components/Logo";
@@ -170,7 +171,7 @@ function HomePage() {
           />
         ))}
         {isLoading && (
-          <div className="grid h-full place-items-center text-muted-foreground">Loading…</div>
+          <LoadingIndicator label="Loading videos" />
         )}
         {(list.isError || opened.isError) && (
           <div className="grid h-full place-items-center px-8 text-center text-muted-foreground">
