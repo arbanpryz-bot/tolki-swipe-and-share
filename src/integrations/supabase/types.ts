@@ -53,6 +53,7 @@ export type Database = {
           body: string
           created_at: string
           id: string
+          parent_comment_id: string | null
           updated_at: string | null
           user_id: string
           video_id: string
@@ -62,6 +63,7 @@ export type Database = {
           body: string
           created_at?: string
           id?: string
+          parent_comment_id?: string | null
           updated_at?: string | null
           user_id: string
           video_id: string
@@ -70,6 +72,7 @@ export type Database = {
           body?: string
           created_at?: string
           id?: string
+          parent_comment_id?: string | null
           updated_at?: string | null
           user_id?: string
           video_id?: string
@@ -159,6 +162,50 @@ export type Database = {
           },
         ]
       }
+      owner_login_attempts: {
+        Row: {
+          failed_attempts: number
+          locked_until: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          failed_attempts?: number
+          locked_until?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          failed_attempts?: number
+          locked_until?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      owner_sessions: {
+        Row: {
+          created_at: string
+          expires_at: string
+          session_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          session_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          session_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_path: string | null
@@ -166,6 +213,8 @@ export type Database = {
           created_at: string
           display_name: string
           id: string
+          is_banned: boolean
+          is_verified: boolean
           username: string
         }
         ComputedFields: never
@@ -175,6 +224,8 @@ export type Database = {
           created_at?: string
           display_name: string
           id: string
+          is_banned?: boolean
+          is_verified?: boolean
           username: string
         }
         Update: {
@@ -183,6 +234,8 @@ export type Database = {
           created_at?: string
           display_name?: string
           id?: string
+          is_banned?: boolean
+          is_verified?: boolean
           username?: string
         }
         Relationships: []
@@ -227,7 +280,11 @@ export type Database = {
           created_at: string
           demo_username: string | null
           id: string
+          removed_at: string | null
+          sound_name: string | null
+          sound_source_video_id: string | null
           storage_path: string | null
+          thumbnail_path: string | null
           user_id: string | null
           video_url: string | null
           views: number
@@ -238,7 +295,11 @@ export type Database = {
           created_at?: string
           demo_username?: string | null
           id?: string
+          removed_at?: string | null
+          sound_name?: string | null
+          sound_source_video_id?: string | null
           storage_path?: string | null
+          thumbnail_path?: string | null
           user_id?: string | null
           video_url?: string | null
           views?: number
@@ -248,12 +309,23 @@ export type Database = {
           created_at?: string
           demo_username?: string | null
           id?: string
+          removed_at?: string | null
+          sound_name?: string | null
+          sound_source_video_id?: string | null
           storage_path?: string | null
+          thumbnail_path?: string | null
           user_id?: string | null
           video_url?: string | null
           views?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "videos_sound_source_video_id_fkey"
+            columns: ["sound_source_video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "videos_user_id_fkey"
             columns: ["user_id"]
@@ -272,6 +344,8 @@ export type Database = {
         Args: { p_video_id: string }
         Returns: undefined
       }
+      is_arbanpryz_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_tolki_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
