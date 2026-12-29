@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import { rankTrending } from "@/lib/feed";
+import { feedName } from "@/lib/username";
 
 type Bucket = "videos" | "avatars";
 
@@ -37,6 +38,7 @@ export type ProfileRow = {
   display_name: string;
   bio: string;
   avatar_path: string | null;
+  is_verified: boolean;
 };
 
 export function useProfile(userId: string) {
@@ -45,7 +47,7 @@ export function useProfile(userId: string) {
     queryFn: async (): Promise<ProfileRow> => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, username, display_name, bio, avatar_path")
+        .select("id, username, display_name, bio, avatar_path, is_verified")
         .eq("id", userId)
         .single();
       if (error) throw error;
@@ -59,7 +61,7 @@ export async function fetchProfileByUsername(username: string): Promise<ProfileR
   const clean = username.replace(/^@/, "").toLowerCase();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, username, display_name, bio, avatar_path")
+    .select("id, username, display_name, bio, avatar_path, is_verified")
     .eq("username", clean)
     .maybeSingle();
   if (error) throw error;
@@ -72,6 +74,9 @@ export type FeedItem = {
   storagePath: string | null;
   videoUrl: string | null;
   username: string;
+  /** Display name, or the username when it is empty. */
+  displayName: string;
+  verified: boolean;
   avatarPath: string | null;
   caption: string;
   views: number;
@@ -99,7 +104,7 @@ export type FeedFilter = {
 };
 
 const VIDEO_COLUMNS =
-  "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, avatar_path), likes(count), comments(count), saves(count)";
+  "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, display_name, is_verified, avatar_path), likes(count), comments(count), saves(count)";
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
@@ -176,6 +181,8 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     storagePath: v.storage_path,
     videoUrl: v.video_url,
     username: v.profiles?.username ?? v.demo_username ?? "tolki",
+    displayName: feedName(v.profiles?.display_name, v.profiles?.username ?? v.demo_username ?? "tolki"),
+    verified: v.profiles?.is_verified ?? false,
     avatarPath: v.profiles?.avatar_path ?? null,
     caption: v.caption,
     views: v.views,
@@ -311,7 +318,7 @@ export function useFollowing(userId: string) {
 // People whose name or username contains the text; everyone (first 30) when it is empty.
 export async function searchPeople(text: string) {
   const term = text.replace(/[^\p{L}\p{N} .-]/gu, "").trim();
-  let query = supabase.from("profiles").select("id, username, display_name, avatar_path");
+  let query = supabase.from("profiles").select("id, username, display_name, avatar_path, is_verified");
   if (term) query = query.or(`username.ilike."%${term}%",display_name.ilike."%${term}%"`);
   const { data, error } = await query.order("username").limit(30);
   if (error) throw error;

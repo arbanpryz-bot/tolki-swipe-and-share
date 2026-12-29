@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeUsername, usernameError, usernameToEmail } from "@/lib/username";
+import { feedName, normalizeUsername, usernameError, usernameToEmail } from "@/lib/username";
+
+describe("feed name", () => {
+  it("shows the display name on feed videos", () => {
+    expect(feedName("Arban Pryz", "arbanpryz")).toBe("Arban Pryz");
+  });
+  it("falls back to the username without @ when the display name is empty", () => {
+    expect(feedName("", "arbanpryz")).toBe("arbanpryz");
+    expect(feedName("   ", "arbanpryz")).toBe("arbanpryz");
+    expect(feedName(null, "kampala.vibes")).toBe("kampala.vibes");
+  });
+});
 
 describe("username rules", () => {
   it("signs in with username@tolki.app behind the scenes", () => {

@@ -9,3 +9,10 @@ export function usernameError(username: string): string | null {
 }
 
 export const usernameToEmail = (username: string) => `${username}@tolki.app`;
+
+// The owner account, the only one allowed into /owner. The database checks the same name.
+export const OWNER_USERNAME = "arbanpryz";
+
+// The name shown on a feed video: display name, or the username without @ when it is empty.
+export const feedName = (displayName: string | null | undefined, username: string) =>
+  displayName?.trim() || username;

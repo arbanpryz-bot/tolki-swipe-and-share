@@ -346,6 +346,10 @@ export type Database = {
       }
       is_arbanpryz_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_tolki_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      set_user_verified: {
+        Args: { p_user_id: string; p_verified: boolean }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

@@ -4,6 +4,7 @@ import { ArrowLeft, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { fetchFeed, searchPeople, useMediaUrl, type FeedItem } from "@/lib/data";
 
 const shadow = "drop-shadow-[0_1px_2px_black]";
@@ -113,7 +114,10 @@ export function FeedSearch({ userId, onClose }: { userId: string; onClose: () =>
                     >
                       <Avatar path={p.avatar_path} name={p.display_name} className="h-11 w-11 text-lg" />
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold">{p.display_name}</span>
+                        <span className="flex items-center gap-1 font-semibold">
+                          <span className="truncate">{p.display_name}</span>
+                          {p.is_verified && <VerifiedBadge />}
+                        </span>
                         <span className="block truncate text-sm text-white/60">@{p.username}</span>
                       </span>
                     </Link>

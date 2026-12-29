@@ -19,6 +19,7 @@ import { Avatar } from "@/components/Avatar";
 import { CommentsSheet } from "@/components/CommentsSheet";
 import { FeedSearch } from "@/components/FeedSearch";
 import { Logo } from "@/components/Logo";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { supabase } from "@/integrations/supabase/client";
 import { compact, fetchFeed, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
 import { cn } from "@/lib/utils";
@@ -342,11 +343,19 @@ function VideoCard({
       ))}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
         {item.userId ? (
-          <Link to="/profile" search={{ user: item.userId }} className="pointer-events-auto inline-block truncate font-semibold">
-            @{item.username}
+          <Link
+            to="/profile"
+            search={{ user: item.userId }}
+            className="pointer-events-auto inline-flex max-w-full items-center gap-1 font-semibold"
+          >
+            <span className="truncate">{item.displayName}</span>
+            {item.verified && <VerifiedBadge />}
           </Link>
         ) : (
-          <p className="truncate font-semibold">@{item.username}</p>
+          <p className="flex items-center gap-1 font-semibold">
+            <span className="truncate">{item.displayName}</span>
+            {item.verified && <VerifiedBadge />}
+          </p>
         )}
         {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
       </div>

@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { VideoThumb } from "@/components/VideoThumb";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -89,7 +90,10 @@ function ProfilePage() {
         <header className="flex items-center gap-4">
           <Avatar path={profile.avatar_path} name={profile.display_name} className="h-24 w-24 text-4xl ring-2 ring-primary ring-offset-2 ring-offset-background" />
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
+            <h1 className="flex items-center gap-1.5 text-2xl font-bold">
+              <span className="truncate">{profile.display_name}</span>
+              {profile.is_verified && <VerifiedBadge className="h-5 w-5" />}
+            </h1>
             <p className="truncate text-muted-foreground">@{profile.username}</p>
             {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
           </div>
@@ -136,7 +140,10 @@ function ProfilePage() {
           className="h-24 w-24 text-4xl ring-2 ring-primary ring-offset-2 ring-offset-background"
         />
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
+          <h1 className="flex items-center gap-1.5 text-2xl font-bold">
+              <span className="truncate">{profile.display_name}</span>
+              {profile.is_verified && <VerifiedBadge className="h-5 w-5" />}
+            </h1>
           <p className="truncate text-muted-foreground">@{profile.username}</p>
           {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
         </div>
