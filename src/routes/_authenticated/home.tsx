@@ -17,6 +17,7 @@ import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
 import { CommentsSheet } from "@/components/CommentsSheet";
+import { FeedSearch } from "@/components/FeedSearch";
 import { Logo } from "@/components/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { compact, fetchFeed, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
@@ -43,6 +44,7 @@ function HomePage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
   const { like, save, follow } = useFeedActions(userId);
 
   const list = useQuery({
@@ -106,6 +108,9 @@ function HomePage() {
 
   return (
     <div className="relative h-full bg-black">
+      {searching ? (
+        <FeedSearch userId={userId} onClose={() => setSearching(false)} />
+      ) : (
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center bg-linear-to-b from-black/70 to-transparent px-3 py-3">
         <Logo className="h-7 w-7 text-primary" />
         <div className="pointer-events-auto flex justify-center gap-5">
@@ -126,14 +131,16 @@ function HomePage() {
             For You
           </Link>
         </div>
-        <Link
-          to="/search"
+        <button
+          type="button"
+          onClick={() => setSearching(true)}
           aria-label="Search"
-          className="pointer-events-auto grid h-10 w-10 place-items-center drop-shadow-[0_1px_2px_black]"
+          className="pointer-events-auto grid h-10 w-10 place-items-center text-white drop-shadow-[0_1px_2px_black]"
         >
           <Search className="h-6 w-6" />
-        </Link>
+        </button>
       </div>
+      )}
       <div
         key={view}
         ref={scroller}

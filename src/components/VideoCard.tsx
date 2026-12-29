@@ -191,8 +191,8 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent p-4 pr-20 pt-16">
         {canLinkProfile ? (
           <Link
-            to="/user/$username"
-            params={{ username: item.username }}
+            to="/profile"
+            search={{ user: item.userId ?? "" }}
             className="pointer-events-auto inline-block max-w-full truncate font-semibold"
           >
             @{item.username}
@@ -206,8 +206,8 @@ export function VideoCard({ item, active, muted, setMuted, userId }: Props) {
         <div className="relative mb-2">
           {canLinkProfile ? (
             <Link
-              to="/user/$username"
-              params={{ username: item.username }}
+              to="/profile"
+              search={{ user: item.userId ?? "" }}
               aria-label={`Open @${item.username} profile`}
               className="block"
             >

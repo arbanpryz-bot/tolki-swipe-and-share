@@ -35,7 +35,8 @@ export function separateCreators<T extends Mixable>(ordered: T[]): T[] {
   const pool = [...ordered];
   const out: T[] = [];
   while (pool.length) {
-    const last = out.length ? creatorKey(out[out.length - 1]) : null;
+    const previous = out[out.length - 1];
+    const last = previous ? creatorKey(previous) : null;
     const eligible = pool
       .map((item, index) => ({ item, index }))
       .filter(({ item }) => creatorKey(item) !== last);
@@ -58,7 +59,9 @@ export function separateCreators<T extends Mixable>(ordered: T[]): T[] {
     // from the weighted exponential ordering above; reshuffling this window
     // would dilute the popularity signal.
     const selected = choices[0];
-    out.push(pool.splice(selected.index, 1)[0]);
+    if (!selected) break;
+    const [picked] = pool.splice(selected.index, 1);
+    if (picked) out.push(picked);
   }
   return out;
 }

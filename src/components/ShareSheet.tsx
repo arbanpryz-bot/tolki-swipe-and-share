@@ -93,7 +93,10 @@ export function ShareSheet({ item, userId, onClose }: Props) {
 
   async function copy() {
     const ok = await copyText(link);
-    if (!ok) return toast.error("Could not copy the link");
+    if (!ok) {
+      toast.error("Could not copy the link");
+      return;
+    }
     setCopied(true);
     toast.success("Link copied");
     window.setTimeout(() => setCopied(false), 1500);
@@ -106,8 +109,14 @@ export function ShareSheet({ item, userId, onClose }: Props) {
 
   async function download() {
     if (busy.current) return;
-    if (!src) return toast.error("Video is still loading. Try again in a moment.");
-    if (!canDownload) return toast.error("Downloads are turned off for this video");
+    if (!src) {
+      toast.error("Video is still loading. Try again in a moment.");
+      return;
+    }
+    if (!canDownload) {
+      toast.error("Downloads are turned off for this video");
+      return;
+    }
     busy.current = true;
     setProgress(0);
     try {

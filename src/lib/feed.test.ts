@@ -49,14 +49,17 @@ describe("feed mixing", () => {
     const byDate = [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     expect(orders.some((mixed) => mixed.map((v) => v.id).join(",") !== byDate.map((v) => v.id).join(","))).toBe(true);
     expect(orders.every((mixed) => mixed.some((v) => v.id === "a1"))).toBe(true); // oldest remains eligible
-    expect(orders.some((mixed) => mixed[mixed.length - 1].id !== "a1")).toBe(true); // not always last
+    expect(orders.some((mixed) => mixed[mixed.length - 1]?.id !== "a1")).toBe(true); // not always last
   });
 
   it("never puts the same creator twice in a row", () => {
     for (let seed = 1; seed <= 60; seed++) {
       const mixed = mixForYou(items, seeded(seed), now);
       for (let i = 1; i < mixed.length; i++) {
-        expect(creatorKey(mixed[i])).not.toBe(creatorKey(mixed[i - 1]));
+        const current = mixed[i];
+        const before = mixed[i - 1];
+        if (!current || !before) throw new Error("missing video");
+        expect(creatorKey(current)).not.toBe(creatorKey(before));
       }
     }
   });
@@ -72,7 +75,7 @@ describe("feed mixing", () => {
   it("favours the most liked video overall", () => {
     let firstPlace = 0;
     for (let seed = 1; seed <= 100; seed++) {
-      if (mixForYou(items, seeded(seed), now)[0].id === "c1") firstPlace++;
+      if (mixForYou(items, seeded(seed), now)[0]?.id === "c1") firstPlace++;
     }
     expect(firstPlace).toBeGreaterThan(15);
   });
@@ -85,7 +88,9 @@ describe("feed mixing", () => {
   });
 
   it("drops duplicates and ranks Discover by likes and views", () => {
-    expect(uniqueById([items[0], items[0], items[1]])).toHaveLength(2);
+    const [first, second] = items;
+    if (!first || !second) throw new Error("missing video");
+    expect(uniqueById([first, first, second])).toHaveLength(2);
     const ranked = rankTrending([
       item("low", "a", 0, 1, 5),
       item("popular", "b", 10, 40, 20),
