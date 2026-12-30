@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { compressVideo } from "@/lib/compress";
 import { uploadMedia } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/post")({
@@ -23,6 +24,7 @@ function PostPage() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
+  const [compressing, setCompressing] = useState<number | null>(null);
 
   useEffect(() => {
     if (!file) return setPreview(null);
@@ -41,7 +43,11 @@ function PostPage() {
   const post = useMutation({
     mutationFn: async () => {
       if (!file) return;
-      const path = await uploadMedia("videos", userId, file);
+      setCompressing(0);
+      const small = await compressVideo(file, (fraction) => setCompressing(Math.round(fraction * 100))).finally(
+        () => setCompressing(null),
+      );
+      const path = await uploadMedia("videos", userId, small);
       const { error } = await supabase
         .from("videos")
         .insert({ user_id: userId, storage_path: path, caption: caption.trim() });
@@ -102,7 +108,7 @@ function PostPage() {
         disabled={!file || post.isPending}
         className="h-12 text-base font-semibold shadow-glow"
       >
-        {post.isPending ? "Posting…" : "Post"}
+        {compressing !== null ? `Compressing… ${compressing}%` : post.isPending ? "Posting…" : "Post"}
       </Button>
     </div>
   );

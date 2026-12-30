@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Avatar } from "@/components/Avatar";
+import { FollowersDialog } from "@/components/FollowersDialog";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { VideoThumb } from "@/components/VideoThumb";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import {
   useProfile,
   useProfileStats,
   type FeedItem,
+  type ProfileStats,
   useFeedActions,
 } from "@/lib/data";
 import { normalizeUsername, usernameError } from "@/lib/username";
@@ -75,6 +77,7 @@ function ProfilePage() {
   const [show, setShow] = useState<"mine" | "saved">("mine");
   const [dialog, setDialog] = useState<"edit" | "password" | null>(null);
   const [openVideo, setOpenVideo] = useState<FeedItem | null>(null);
+  const [showFollowers, setShowFollowers] = useState(false);
 
   async function logOut() {
     await supabase.auth.signOut();
@@ -98,14 +101,10 @@ function ProfilePage() {
             {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
           </div>
         </header>
-        <dl className="mt-5 grid grid-cols-3 divide-x divide-border text-center">
-          {(["following", "followers", "likes"] as const).map((key) => (
-            <div key={key} className="flex flex-col-reverse">
-              <dt className="text-xs capitalize text-muted-foreground">{key}</dt>
-              <dd className="text-lg font-bold">{stats ? compact(stats[key]) : "–"}</dd>
-            </div>
-          ))}
-        </dl>
+        <StatsRow stats={stats} onFollowers={() => setShowFollowers(true)} />
+        {showFollowers && (
+          <FollowersDialog profileId={profileId} name={profile.display_name || profile.username} viewerId={userId} onClose={() => setShowFollowers(false)} />
+        )}
         <Button
           className="mt-5 h-11 w-full font-semibold"
           variant={isFollowing ? "secondary" : "default"}
@@ -149,14 +148,10 @@ function ProfilePage() {
         </div>
       </header>
 
-      <dl className="mt-5 grid grid-cols-3 divide-x divide-border text-center">
-        {(["following", "followers", "likes"] as const).map((key) => (
-          <div key={key} className="flex flex-col-reverse">
-            <dt className="text-xs capitalize text-muted-foreground">{key}</dt>
-            <dd className="text-lg font-bold">{stats ? compact(stats[key]) : "–"}</dd>
-          </div>
-        ))}
-      </dl>
+      <StatsRow stats={stats} onFollowers={() => setShowFollowers(true)} />
+      {showFollowers && (
+        <FollowersDialog profileId={profileId} name={profile.display_name || profile.username} viewerId={userId} onClose={() => setShowFollowers(false)} />
+      )}
 
       <div className="mt-5 grid grid-cols-2 gap-2">
         <Button onClick={() => setDialog("edit")} className="col-span-2 h-11 font-semibold">
@@ -220,6 +215,30 @@ function ProfilePage() {
       {dialog === "edit" && <EditProfile profile={profile} onClose={() => setDialog(null)} />}
       {dialog === "password" && <ChangePassword onClose={() => setDialog(null)} />}
       {openVideo && <VideoEditor item={openVideo} onClose={() => setOpenVideo(null)} />}
+    </div>
+  );
+}
+
+function StatsRow({ stats, onFollowers }: { stats: ProfileStats | undefined; onFollowers: () => void }) {
+  return (
+    <div className="mt-5 grid grid-cols-3 divide-x divide-border text-center">
+      {(["following", "followers", "likes"] as const).map((key) => {
+        const body = (
+          <>
+            <span className="text-lg font-bold">{stats ? compact(stats[key]) : "–"}</span>
+            <span className="text-xs capitalize text-muted-foreground">{key}</span>
+          </>
+        );
+        return key === "followers" ? (
+          <button key={key} type="button" onClick={onFollowers} className="flex flex-col items-center">
+            {body}
+          </button>
+        ) : (
+          <div key={key} className="flex flex-col items-center">
+            {body}
+          </div>
+        );
+      })}
     </div>
   );
 }

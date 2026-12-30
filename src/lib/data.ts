@@ -315,6 +315,21 @@ export function useFollowing(userId: string) {
   });
 }
 
+// The people who follow this person, newest follower first.
+export async function fetchFollowers(userId: string) {
+  const { data, error } = await supabase
+    .from("follows")
+    .select(
+      "follower_id, profiles!follows_follower_id_fkey(id, username, display_name, avatar_path, is_verified)",
+    )
+    .eq("following_id", userId)
+    .order("created_at", { ascending: false })
+    .order("follower_id")
+    .limit(500);
+  if (error) throw error;
+  return data.map((row) => row.profiles);
+}
+
 // People whose name or username contains the text; everyone (first 30) when it is empty.
 export async function searchPeople(text: string) {
   const term = text.replace(/[^\p{L}\p{N} .-]/gu, "").trim();
