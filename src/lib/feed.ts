@@ -113,3 +113,55 @@ export function rankTrending<T extends Mixable>(items: T[]): T[] {
       a.id.localeCompare(b.id),
   );
 }
+
+/** A copy of the list in random order. */
+export function shuffle<T>(items: T[], rng: () => number = Math.random): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const a = out[i];
+    const b = out[j];
+    if (a === undefined || b === undefined) continue;
+    out[i] = b;
+    out[j] = a;
+  }
+  return out;
+}
+
+/** First pass of the home feed: videos not watched yet keep their order, watched ones follow shuffled. */
+export function firstCycle(
+  ids: string[],
+  seen: ReadonlySet<string>,
+  rng: () => number = Math.random,
+): string[] {
+  const unique = [...new Set(ids)];
+  return [
+    ...unique.filter((id) => !seen.has(id)),
+    ...shuffle(
+      unique.filter((id) => seen.has(id)),
+      rng,
+    ),
+  ];
+}
+
+/**
+ * The next lap of the never-ending home feed: every video again in a new order,
+ * never starting with the video that was just shown (unless it is the only one).
+ */
+export function nextCycle(
+  ids: string[],
+  lastId: string | null,
+  rng: () => number = Math.random,
+): string[] {
+  const lap = shuffle([...new Set(ids)], rng);
+  const head = lap[0];
+  if (lap.length > 1 && head !== undefined && head === lastId) {
+    const swapAt = 1 + Math.floor(rng() * (lap.length - 1));
+    const other = lap[swapAt] ?? lap[1];
+    if (other !== undefined) {
+      lap[lap.indexOf(other)] = head;
+      lap[0] = other;
+    }
+  }
+  return lap;
+}

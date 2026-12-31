@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { creatorKey, mixForYou, rankTrending, uniqueById, type Mixable } from "@/lib/feed";
+import {
+  creatorKey,
+  firstCycle,
+  mixForYou,
+  nextCycle,
+  rankTrending,
+  uniqueById,
+  type Mixable,
+} from "@/lib/feed";
 
 const day = 86_400_000;
 const now = new Date("2026-12-26T00:00:00Z").getTime();
@@ -97,5 +105,36 @@ describe("feed mixing", () => {
       item("viewed", "c", 1, 3, 500),
     ]);
     expect(ranked.map((v) => v.id)).toEqual(["viewed", "popular", "low"]);
+  });
+});
+
+describe("never-ending home feed", () => {
+  const ids = ["a", "b", "c", "d", "e"];
+
+  it("shows videos not watched yet first, then the watched ones", () => {
+    const order = firstCycle(ids, new Set(["a", "c"]), seeded(5));
+    expect(order.slice(0, 3)).toEqual(["b", "d", "e"]);
+    expect(new Set(order.slice(3))).toEqual(new Set(["a", "c"]));
+  });
+
+  it("keeps going lap after lap with every video and never the same video twice in a row", () => {
+    const rng = seeded(11);
+    const watched: string[] = firstCycle(ids, new Set(), rng);
+    for (let lap = 0; lap < 200; lap++) {
+      const next = nextCycle(ids, watched[watched.length - 1] ?? null, rng);
+      expect([...next].sort()).toEqual(ids);
+      watched.push(...next);
+    }
+    for (let i = 1; i < watched.length; i++) expect(watched[i]).not.toBe(watched[i - 1]);
+  });
+
+  it("changes the order between laps", () => {
+    const rng = seeded(2);
+    const laps = new Set(Array.from({ length: 10 }, () => nextCycle(ids, null, rng).join(",")));
+    expect(laps.size).toBeGreaterThan(3);
+  });
+
+  it("still loops when there is only one video", () => {
+    expect(nextCycle(["solo"], "solo", seeded(1))).toEqual(["solo"]);
   });
 });

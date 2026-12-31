@@ -87,7 +87,16 @@ export type FeedItem = {
   saved: boolean;
   following: boolean;
   createdAt: string;
+  /** The video whose sound this one uses: itself for an original sound. */
+  soundId: string;
+  /** Username of the person who made that sound. */
+  soundOwner: string;
 };
+
+export const isUuid = (text: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text);
+
+export const soundName = (owner: string) => `Original sound - @${owner}`;
 
 export type FeedFilter = {
   mine?: boolean;
@@ -101,10 +110,12 @@ export type FeedFilter = {
   id?: string;
   search?: string;
   creatorId?: string;
+  /** The original video of a sound plus every video that uses it. */
+  sound?: string;
 };
 
 const VIDEO_COLUMNS =
-  "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, profiles!videos_user_id_fkey(username, display_name, is_verified, avatar_path), likes(count), comments(count), saves(count)";
+  "id, user_id, storage_path, video_url, demo_username, caption, views, created_at, sound_source_video_id, profiles!videos_user_id_fkey(username, display_name, is_verified, avatar_path), likes(count), comments(count), saves(count)";
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
@@ -170,10 +181,33 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
   if (filter.saved) query = query.in("id", savedOrder.slice(0, 200));
   if (filter.likedBy) query = query.in("id", likedOrder.slice(0, 200));
   if (filter.id) query = query.eq("id", filter.id);
+  if (filter.sound) query = query.or(`id.eq.${filter.sound},sound_source_video_id.eq.${filter.sound}`);
   if (filter.search) query = query.ilike("caption", `%${escapeLike(filter.search)}%`);
   if (filter.trending) query = query.order("views", { ascending: false });
   const videos = await query.order("created_at", { ascending: false }).order("id").limit(1000);
   if (videos.error) throw videos.error;
+
+  // Who made each sound: the owner of the original video.
+  const owner = (v: { demo_username: string | null; profiles: { username: string } | null }) =>
+    v.profiles?.username ?? v.demo_username ?? "tolki";
+  const soundOwners = new Map(videos.data.map((v) => [v.id, owner(v)]));
+  const missing = [
+    ...new Set(
+      videos.data.flatMap((v) =>
+        v.sound_source_video_id && !soundOwners.has(v.sound_source_video_id)
+          ? [v.sound_source_video_id]
+          : [],
+      ),
+    ),
+  ];
+  if (missing.length) {
+    const sources = await supabase
+      .from("videos")
+      .select("id, demo_username, profiles!videos_user_id_fkey(username)")
+      .in("id", missing.slice(0, 200));
+    if (sources.error) throw sources.error;
+    for (const v of sources.data) soundOwners.set(v.id, owner(v));
+  }
 
   const items: FeedItem[] = videos.data.map((v) => ({
     id: v.id,
@@ -193,8 +227,10 @@ export async function fetchFeed(userId: string, filter: FeedFilter = {}): Promis
     saved: saved.has(v.id),
     following: !!v.user_id && following.has(v.user_id),
     createdAt: v.created_at,
+    soundId: v.sound_source_video_id ?? v.id,
+    soundOwner: soundOwners.get(v.sound_source_video_id ?? v.id) ?? owner(v),
   }));
-  if (filter.trending || filter.following || filter.mine || filter.saved || filter.id || filter.search || filter.creatorId) {
+  if (filter.trending || filter.following || filter.mine || filter.saved || filter.id || filter.search || filter.creatorId || filter.sound) {
     return items;
   }
 

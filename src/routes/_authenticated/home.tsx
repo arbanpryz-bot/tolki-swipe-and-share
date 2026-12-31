@@ -5,6 +5,7 @@ import {
   Check,
   Heart,
   MessageCircle,
+  Music,
   Play,
   Plus,
   Search,
@@ -19,9 +20,11 @@ import { Avatar } from "@/components/Avatar";
 import { CommentsSheet } from "@/components/CommentsSheet";
 import { FeedSearch } from "@/components/FeedSearch";
 import { Logo } from "@/components/Logo";
+import { PostingRing } from "@/components/PostingRing";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { supabase } from "@/integrations/supabase/client";
-import { compact, fetchFeed, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
+import { compact, fetchFeed, soundName, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
+import { firstCycle, nextCycle } from "@/lib/feed";
 import { cn } from "@/lib/utils";
 
 type HomeSearch = { tab?: "following"; v?: string };
@@ -35,6 +38,18 @@ export const Route = createFileRoute("/_authenticated/home")({
   component: HomePage,
 });
 
+function readSeen(userId: string): Set<string> {
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(`tolki:seen:${userId}`) ?? "[]");
+    return new Set(Array.isArray(stored) ? stored.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** One place in the never-ending feed; the same video comes back with a new key on each lap. */
+type Slot = { key: string; id: string };
+
 function HomePage() {
   const { userId } = Route.useRouteContext();
   const { tab, v } = Route.useSearch();
@@ -42,7 +57,10 @@ function HomePage() {
   // A video opened from Discover, Search or Inbox plays first in For You.
   const openId = following ? undefined : v;
   const scroller = useRef<HTMLDivElement>(null);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const activeRef = useRef<string | null>(null);
+  activeRef.current = activeKey;
+  const [slots, setSlots] = useState<{ view: string; list: Slot[] }>({ view: "", list: [] });
   const [muted, setMuted] = useState(false);
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -50,15 +68,7 @@ function HomePage() {
 
   const list = useQuery({
     queryKey: ["feed", userId, following ? "following" : "all"],
-    queryFn: async () => {
-      const items = await fetchFeed(userId, { following });
-      try {
-        const seen = new Set<string>(JSON.parse(sessionStorage.getItem(`tolki:seen:${userId}`) ?? "[]"));
-        return items.filter((item) => !seen.has(item.id) || item.id === activeId);
-      } catch {
-        return items;
-      }
-    },
+    queryFn: () => fetchFeed(userId, { following }),
   });
   const opened = useQuery({
     queryKey: ["feed", userId, "one", openId],
@@ -66,40 +76,86 @@ function HomePage() {
     queryFn: () => fetchFeed(userId, openId ? { id: openId } : {}),
   });
   const isLoading = list.isLoading || opened.isLoading;
+  const loaded = !isLoading && !!list.data;
   const first = openId ? (opened.data ?? []) : [];
-  const feed = isLoading
-    ? []
-    : [...first, ...(list.data ?? []).filter((f) => f.id !== first[0]?.id)];
+  const pinned = first[0]?.id;
+  const byId = new Map([...first, ...(list.data ?? [])].map((item) => [item.id, item]));
+  const ids = loaded ? [...byId.keys()] : [];
+  const idsKey = ids.join(",");
+  const view = `${tab ?? "all"}:${openId ?? ""}`;
+
+  // The order is decided once and stays put while likes and counts refresh.
+  // Videos that arrive later (a new post) play right after the current one.
+  useEffect(() => {
+    if (!loaded) return;
+    const all = idsKey ? idsKey.split(",") : [];
+    setSlots((prev) => {
+      if (prev.view !== view) {
+        const rest = firstCycle(
+          all.filter((id) => id !== pinned),
+          readSeen(userId),
+        );
+        return {
+          view,
+          list: [...(pinned ? [pinned] : []), ...rest].map((id) => ({ key: `0:${id}`, id })),
+        };
+      }
+      const have = new Set(prev.list.map((slot) => slot.id));
+      const added = all.filter((id) => !have.has(id));
+      if (added.length === 0) return prev;
+      const at = prev.list.findIndex((slot) => slot.key === activeRef.current);
+      const next = [...prev.list];
+      next.splice(at + 1, 0, ...added.map((id) => ({ key: `new:${id}`, id })));
+      return { view, list: next };
+    });
+  }, [idsKey, view, loaded, pinned, userId]);
+
+  // The feed never ends: near the bottom, every video is added again in a new order.
+  const slotCount = slots.view === view ? slots.list.length : 0;
+  useEffect(() => {
+    if (!idsKey || slotCount === 0) return;
+    const all = idsKey.split(",");
+    setSlots((prev) => {
+      if (prev.view !== view || prev.list.length === 0) return prev;
+      const at = Math.max(0, prev.list.findIndex((slot) => slot.key === activeKey));
+      if (at < prev.list.length - 3) return prev;
+      const lap = prev.list.length;
+      const more = nextCycle(all, prev.list[prev.list.length - 1]?.id ?? null);
+      return { view, list: [...prev.list, ...more.map((id) => ({ key: `${lap}:${id}`, id }))] };
+    });
+  }, [activeKey, slotCount, idsKey, view]);
+
+  const shown = slots.view === view ? slots.list.filter((slot) => byId.has(slot.id)) : [];
+  const activeIndex = Math.max(0, shown.findIndex((slot) => slot.key === activeKey));
+  const activeId = shown.find((slot) => slot.key === activeKey)?.id;
 
   useEffect(() => {
     if (!activeId) return;
     try {
-      const key = `tolki:seen:${userId}`;
-      const seen = new Set<string>(JSON.parse(sessionStorage.getItem(key) ?? "[]"));
+      const seen = readSeen(userId);
       seen.add(activeId);
-      sessionStorage.setItem(key, JSON.stringify([...seen]));
+      sessionStorage.setItem(`tolki:seen:${userId}`, JSON.stringify([...seen]));
     } catch {
-      // Browsers with blocked session storage still get a unique, non-repeating feed list.
+      // Browsers with blocked session storage simply treat every video as new.
     }
   }, [activeId, userId]);
 
-  const view = `${tab ?? "all"}:${openId ?? ""}`;
-  const ids = feed.map((f) => f.id).join(",");
+  const firstKey = shown[0]?.key;
   useEffect(() => {
     const root = scroller.current;
     if (!root) return;
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          const id = (entry.target as HTMLElement).dataset["id"];
-          if (entry.isIntersecting && id) setActiveId(id);
+          const key = (entry.target as HTMLElement).dataset["key"];
+          if (entry.isIntersecting && key) setActiveKey(key);
         }
       },
       { root, threshold: 0.6 },
     );
     for (const el of root.children) observer.observe(el);
     return () => observer.disconnect();
-  }, [ids, view]);
+  }, [shown.length, firstKey, view]);
 
   const tabClass = (selected: boolean) =>
     cn(
@@ -142,30 +198,38 @@ function HomePage() {
         </button>
       </div>
       )}
+      <PostingRing />
       <div
         key={view}
         ref={scroller}
         className="h-full snap-y snap-mandatory overflow-y-scroll [scrollbar-width:none]"
       >
-        {feed.map((item) => (
-          <VideoCard
-            key={item.id}
-            item={item}
-            active={item.id === activeId}
-            muted={muted}
-            setMuted={setMuted}
-            onLike={() => !like.isPending && like.mutate(item)}
-            onSave={() => !save.isPending && save.mutate(item)}
-            onFollow={
-              item.userId && item.userId !== userId
-                ? () =>
-                    !follow.isPending &&
-                    follow.mutate({ userId: item.userId ?? "", following: item.following })
-                : null
-            }
-            onComment={() => setCommentsFor(item.id)}
-          />
-        ))}
+        {shown.map((slot, index) => {
+          const item = byId.get(slot.id);
+          return (
+            <div key={slot.key} data-key={slot.key} className="h-full snap-start snap-always">
+              {/* Only the videos around the current one are built, so the endless list stays light. */}
+              {item && Math.abs(index - activeIndex) <= 2 && (
+                <VideoCard
+                  item={item}
+                  active={slot.key === activeKey}
+                  muted={muted}
+                  setMuted={setMuted}
+                  onLike={() => !like.isPending && like.mutate(item)}
+                  onSave={() => !save.isPending && save.mutate(item)}
+                  onFollow={
+                    item.userId && item.userId !== userId
+                      ? () =>
+                          !follow.isPending &&
+                          follow.mutate({ userId: item.userId ?? "", following: item.following })
+                      : null
+                  }
+                  onComment={() => setCommentsFor(item.id)}
+                />
+              )}
+            </div>
+          );
+        })}
         {isLoading && (
           <div className="grid h-full place-items-center text-muted-foreground">Loading…</div>
         )}
@@ -174,7 +238,7 @@ function HomePage() {
             Could not load videos. Check your connection and open Home again.
           </div>
         )}
-        {following && list.isSuccess && feed.length === 0 && (
+        {following && list.isSuccess && ids.length === 0 && (
           <div className="grid h-full place-items-center px-8 text-center text-muted-foreground">
             <p>
               No videos from people you follow yet. Tap the + under a profile picture in{" "}
@@ -289,7 +353,7 @@ function VideoCard({
   const icon = "h-9 w-9";
 
   return (
-    <section data-id={item.id} className="relative h-full snap-start snap-always overflow-hidden">
+    <section data-id={item.id} className="relative h-full overflow-hidden">
       <video
         ref={video}
         src={src}
@@ -358,6 +422,14 @@ function VideoCard({
           </p>
         )}
         {item.caption && <p className="mt-1 break-words text-sm">{item.caption}</p>}
+        <Link
+          to="/sound/$soundId"
+          params={{ soundId: item.soundId }}
+          className="pointer-events-auto mt-1 flex max-w-full items-center gap-1.5 text-sm"
+        >
+          <Music className="h-4 w-4 shrink-0" />
+          <span className="truncate">{soundName(item.soundOwner)}</span>
+        </Link>
       </div>
       <div className="absolute bottom-5 right-2 flex w-14 flex-col items-center gap-4 text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.7)]">
         <div className="relative mb-2">
@@ -425,6 +497,14 @@ function VideoCard({
         >
           {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
         </button>
+        <Link
+          to="/sound/$soundId"
+          params={{ soundId: item.soundId }}
+          aria-label="Use this sound"
+          className="grid h-9 w-9 place-items-center rounded-full bg-black/50"
+        >
+          <Music className="h-5 w-5" />
+        </Link>
       </div>
     </section>
   );
