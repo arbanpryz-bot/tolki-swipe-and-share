@@ -43,6 +43,13 @@
       "when": 1798627906863,
       "tag": "0005_sounds_on_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798789635602,
+      "tag": "0006_private_account_visibility",
+      "breakpoints": true
     }
   ]
 }

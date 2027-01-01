@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Camera, KeyRound, LogOut, Pencil, Trash2 } from "lucide-react";
+import { Camera, KeyRound, LogOut, Pencil, Settings, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -133,7 +133,10 @@ function ProfilePage() {
   }
 
   return (
-    <div className="p-4">
+    <div className="relative p-4">
+      <Link to="/settings" aria-label="Settings" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-background text-foreground">
+        <Settings className="h-5 w-5" />
+      </Link>
       <header className="flex items-center gap-4">
         <Avatar
           path={profile.avatar_path}

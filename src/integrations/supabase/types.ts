@@ -215,6 +215,7 @@ export type Database = {
           id: string
           is_banned: boolean
           is_verified: boolean
+          private_account: boolean
           username: string
         }
         ComputedFields: never
@@ -226,6 +227,7 @@ export type Database = {
           id: string
           is_banned?: boolean
           is_verified?: boolean
+          private_account?: boolean
           username: string
         }
         Update: {
@@ -236,6 +238,7 @@ export type Database = {
           id?: string
           is_banned?: boolean
           is_verified?: boolean
+          private_account?: boolean
           username?: string
         }
         Relationships: []
@@ -340,6 +343,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_view_tolki_creator: { Args: { p_creator: string }; Returns: boolean }
+      can_view_tolki_media: { Args: { p_name: string }; Returns: boolean }
       increment_video_views: {
         Args: { p_video_id: string }
         Returns: undefined
