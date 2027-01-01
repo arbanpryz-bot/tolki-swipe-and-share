@@ -95,9 +95,11 @@ function ProfilePage() {
           <div className="min-w-0">
             <h1 className="flex items-center gap-1.5 text-2xl font-bold">
               <span className="truncate">{profile.display_name}</span>
-              {profile.is_verified && <VerifiedBadge className="h-5 w-5" />}
             </h1>
-            <p className="truncate text-muted-foreground">@{profile.username}</p>
+            <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+              <span className="truncate">@{profile.username}</span>
+              {profile.is_verified && <VerifiedBadge />}
+            </p>
             {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
           </div>
         </header>
@@ -118,7 +120,7 @@ function ProfilePage() {
         >
           {isFollowing ? "Following" : "Follow"}
         </Button>
-        <h2 className="mt-6 border-b border-border pb-2 text-center text-sm font-semibold">Videos · {videos.length}</h2>
+        <h2 className="mt-6 border-b border-border pb-2 text-center text-sm font-semibold">Videos · {compact(videos.length)}</h2>
         {videos.length === 0 ? (
           <p className="py-12 text-center text-sm text-muted-foreground">No videos yet.</p>
         ) : (
@@ -141,9 +143,11 @@ function ProfilePage() {
         <div className="min-w-0">
           <h1 className="flex items-center gap-1.5 text-2xl font-bold">
               <span className="truncate">{profile.display_name}</span>
-              {profile.is_verified && <VerifiedBadge className="h-5 w-5" />}
             </h1>
-          <p className="truncate text-muted-foreground">@{profile.username}</p>
+          <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+              <span className="truncate">@{profile.username}</span>
+              {profile.is_verified && <VerifiedBadge />}
+            </p>
           {profile.bio && <p className="mt-1 break-words text-sm">{profile.bio}</p>}
         </div>
       </header>
@@ -177,7 +181,7 @@ function ProfilePage() {
               show === key ? "border-primary" : "border-transparent text-muted-foreground",
             )}
           >
-            {key === "mine" ? `My videos · ${videos.length}` : `Saved · ${saved.length}`}
+            {key === "mine" ? `My videos · ${compact(videos.length)}` : `Saved · ${compact(saved.length)}`}
           </button>
         ))}
       </div>

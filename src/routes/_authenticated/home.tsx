@@ -26,6 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { compact, fetchFeed, soundName, useFeedActions, useMediaUrl, type FeedItem } from "@/lib/data";
 import { firstCycle, nextCycle } from "@/lib/feed";
 import { cn } from "@/lib/utils";
+import { inPreloadWindow, stopOtherVideos, unloadVideo } from "@/lib/video-playback";
 
 type HomeSearch = { tab?: "following"; v?: string };
 
@@ -144,17 +145,19 @@ function HomePage() {
   useEffect(() => {
     const root = scroller.current;
     if (!root) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const key = (entry.target as HTMLElement).dataset["key"];
-          if (entry.isIntersecting && key) setActiveKey(key);
-        }
-      },
-      { root, threshold: 0.6 },
-    );
-    for (const el of root.children) observer.observe(el);
-    return () => observer.disconnect();
+    function updateActive() {
+      if (!root || !root.clientHeight) return;
+      const index = Math.round(root.scrollTop / root.clientHeight);
+      const slot = root.children[index];
+      const key = slot instanceof HTMLElement ? slot.dataset["key"] : undefined;
+      if (!key) return;
+      stopOtherVideos(root, slot);
+      activeRef.current = key;
+      setActiveKey(key);
+    }
+    updateActive();
+    root.addEventListener("scroll", updateActive, { passive: true });
+    return () => root.removeEventListener("scroll", updateActive);
   }, [shown.length, firstKey, view]);
 
   const tabClass = (selected: boolean) =>
@@ -209,10 +212,10 @@ function HomePage() {
           return (
             <div key={slot.key} data-key={slot.key} className="h-full snap-start snap-always">
               {/* Only the videos around the current one are built, so the endless list stays light. */}
-              {item && Math.abs(index - activeIndex) <= 2 && (
+              {item && inPreloadWindow(index, activeIndex) && (
                 <VideoCard
                   item={item}
-                  active={slot.key === activeKey}
+                  active={index === activeIndex}
                   muted={muted}
                   setMuted={setMuted}
                   onLike={() => !like.isPending && like.mutate(item)}
@@ -290,6 +293,16 @@ function VideoCard({
 
   useEffect(() => {
     const el = video.current;
+    // Restore the source on effect setup too: development may replay mount effects.
+    if (el && src) el.setAttribute("src", src);
+    return () => {
+      if (el) unloadVideo(el);
+      if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
+    };
+  }, [src]);
+
+  useEffect(() => {
+    const el = video.current;
     if (!el || !src) return;
     if (!active) {
       el.pause();
@@ -300,10 +313,18 @@ function VideoCard({
       el.pause();
     } else {
       // Browsers block sound until the first tap: fall back to muted playback.
-      el.play().catch((e: unknown) => {
-        if (e instanceof DOMException && e.name === "NotAllowedError" && !el.muted) setMuted(true);
+      let cancelled = false;
+      el.play().then(() => {
+        if (cancelled) el.pause();
+      }).catch((e: unknown) => {
+        if (!cancelled && e instanceof DOMException && e.name === "NotAllowedError" && !el.muted) setMuted(true);
       });
+      return () => {
+        cancelled = true;
+        el.pause();
+      };
     }
+    return undefined;
   }, [active, paused, src, muted, setMuted]);
 
   // One view each time the video comes on screen and plays.
@@ -359,8 +380,8 @@ function VideoCard({
         src={src}
         loop
         playsInline
-        muted={muted}
-        preload={active ? "auto" : "none"}
+        muted={!active || muted}
+        preload="auto"
         onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onDurationChange={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}

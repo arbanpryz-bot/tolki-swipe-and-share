@@ -479,5 +479,9 @@ export function useProfileStats(userId: string) {
   });
 }
 
-export const compact = (n: number) =>
-  new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+const countFormatter = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+export const compact = (n: number) => countFormatter.format(n);
