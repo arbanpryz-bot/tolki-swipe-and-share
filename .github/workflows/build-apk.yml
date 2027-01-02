@@ -13,7 +13,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: npm install
+      - run: run: rm -f package-lock.json && npm install --legacy-peer-deps
       - run: npm run build
       - run: npm install @capacitor/core @capacitor/cli @capacitor/android
       - run: npx cap init Tolki com.arbanpryz.tolki --web-dir=dist
